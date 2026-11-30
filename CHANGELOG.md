@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Korrektur: Einmalige und permanente Warenexporte erhöhen den Marktbestand der Zielstadt statt den der Abfahrtsstadt (#43).
+
+**[EN]**
+- Fix: One-off and recurring goods exports increase market stock in the destination city rather than the departure city (#43).
+
 ## 3.97.0
 
 _15.08.2026_

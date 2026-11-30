@@ -44,8 +44,8 @@ namespace Conspiratio.Lib.Allgemein
                         ergebnis.ExportierteWaren[rohstoffId] += anzahl;
                         ergebnis.ExportErloese[rohstoffId] += rohstoffpreis * anzahl;
 
-                        // Änderung der Rohstoffvorräte der Stadt speichern
-                        spieler.ErhoeheEinVerkaeufeInStadtXVonRohstoffIDYUmZ(stadtId, rohstoffId, anzahl);
+                        // Zugang zum Marktbestand der Zielstadt vormerken
+                        spieler.ErhoeheEinVerkaeufeInStadtXVonRohstoffIDYUmZ(zielstadt, rohstoffId, anzahl);
 
                         // Einnahmen zum Umsatz hinzuzählen
                         spieler.ErhoeheUmsatzInStadtX(rohstoffpreis * anzahl, stadtId);
