@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Fehlerbehebung Ämter (#46): Nach dem Rückzug einer Bewerbung zählen Stimmen für die angezeigten Kandidaten. Bei Loswahlen und Stimmengleichheit können leere Bewerberplätze nicht mehr ausgelost werden.
+
+**[EN]**
+- Fixed office elections (#46): After a candidate withdraws, votes count for the displayed candidates. Vacant candidate slots can no longer be drawn in lotteries or tie-breaks.
+
 ## 3.97.0
 
 _15.08.2026_
