@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Erpressungen bleiben beim Nachrücken im Hotseat an das ursprüngliche Opfer gebunden. Scheidet das Opfer oder der Erpresser aus, endet die Erpressung (#50).
+
+**[EN]**
+- In hot-seat games, blackmail stays with the original victim when player slots shift. If the victim or the blackmailer leaves the game, the blackmail ends (#50).
+
 ## 3.97.0
 
 _15.08.2026_
