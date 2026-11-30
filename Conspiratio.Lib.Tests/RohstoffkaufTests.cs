@@ -49,30 +49,33 @@ namespace Conspiratio.Lib.Tests
             Assert.Equal(1, stadt.GetRohstoffIDXVorrat(Holz));
         }
 
-        [Fact]
-        public void Vorgemerkte_Verkaeufe_zaehlen_auch_wenn_der_Verkaeufer_spaeter_abgerechnet_wird()
+        [Theory]
+        [InlineData(10, 5, 13, 2)]
+        [InlineData(0, 10, 10, 0)]
+        public void Vorgemerkte_Verkaeufe_zaehlen_auch_wenn_der_Verkaeufer_spaeter_abgerechnet_wird(
+            int stadtbestand, int verkauf, int kauf, int restbestand)
         {
-            StarteHolzhandel(menschen: 2);
+            StarteHolzhandel(menschen: 2, stadtbestand: stadtbestand);
             var handel = new HandelsManager();
             var stadt = SW.Dynamisch.GetStadtwithID(Dragonrock);
 
             SW.Dynamisch.SetAktiverSpieler(2);
-            Assert.Equal(5, SW.Dynamisch.GetAktHum().SetStadtRohstoffAnzahl(Dragonrock, Holz, 5));
-            Assert.True(handel.VerkaufeRohstoff(Dragonrock, Holz, 5) > 0);
+            Assert.Equal(verkauf, SW.Dynamisch.GetAktHum().SetStadtRohstoffAnzahl(Dragonrock, Holz, verkauf));
+            Assert.True(handel.VerkaufeRohstoff(Dragonrock, Holz, verkauf) > 0);
 
             SW.Dynamisch.SetAktiverSpieler(1);
-            Assert.Equal(13, handel.KaufeRohstoff(Dragonrock, Holz, 13, out _));
-            Assert.Equal(10, stadt.GetRohstoffIDXVorrat(Holz));
+            Assert.Equal(kauf, handel.KaufeRohstoff(Dragonrock, Holz, kauf, out _));
+            Assert.Equal(stadtbestand, stadt.GetRohstoffIDXVorrat(Holz));
 
             SW.Dynamisch.RohBedarfAktRundenEnde();
-            Assert.Equal(2, stadt.GetRohstoffIDXVorrat(Holz));
+            Assert.Equal(restbestand, stadt.GetRohstoffIDXVorrat(Holz));
         }
 
-        private static void StarteHolzhandel(int menschen)
+        private static void StarteHolzhandel(int menschen, int stadtbestand = 10)
         {
             TestSpielwelt.Starte(menschen: menschen, seed: 44);
             var stadt = SW.Dynamisch.GetStadtwithID(Dragonrock);
-            stadt.SetRohstoffVorratWithIDXToY(Holz, 10);
+            stadt.SetRohstoffVorratWithIDXToY(Holz, stadtbestand);
             stadt.SetEinwohnerAufX(0); // Nur die Handelsbuchungen wirken beim Jahreswechsel.
 
             for (int id = 1; id <= menschen; id++)
