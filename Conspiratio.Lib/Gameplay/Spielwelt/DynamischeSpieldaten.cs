@@ -642,17 +642,22 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
 
         public void RohBedarfAktRundenEnde()
         {
+            int aktiveSpieler = GetAktivSpielerAnzahl();
             for (int j = 1; j < SW.Statisch.GetMaxStadtID(); j++)
             {
                 var stadt = GetStadtwithID(j);
                 for (int k = 1; k < SW.Statisch.GetMaxRohID(); k++)
                 {
+                    int aenderung = 0;
+                    for (int i = 1; i <= aktiveSpieler; i++)
+                    {
+                        var spieler = GetHumWithID(i);
+                        aenderung += spieler.GetEinVerkaeufeInStadtXVonRohstoffIDY(j, k);
+                        spieler.SetEinVerkaeufeInStadtXVonRohstoffIDYAufZ(j, k, 0);
+                    }
+
                     // Erst den Saldo buchen, damit die Untergrenze null nicht von der Spielerreihenfolge abhängt.
-                    stadt.ErhoeheRohstoffVorratWithIDXByY(k, GetVorgemerkteRohstoffAenderung(j, k));
-
-                    for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
-                        GetHumWithID(i).SetEinVerkaeufeInStadtXVonRohstoffIDYAufZ(j, k, 0);
-
+                    stadt.ErhoeheRohstoffVorratWithIDXByY(k, aenderung);
                     stadt.ErhoeheRohstoffVorratWithIDXByY(k, -stadt.GetEinwohner() / 10);
                 }
             }
