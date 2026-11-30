@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Fehlerbehebung (#47): KI-Spielfiguren können beim Start eines neuen Spiels katholisch oder evangelisch sein.
+
+**[EN]**
+- Bug fix (#47): AI characters can now start a new game as either Catholic or Protestant.
+
 ## 3.97.0
 
 _15.08.2026_
