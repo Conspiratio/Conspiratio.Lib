@@ -1,6 +1,8 @@
 ﻿# Changelog Conspiratio.Lib
 
-## [Unreleased]
+## 4.12.0
+
+_30.11.2026_
 
 **[DE]**
 - Neuer Harness-Schalter `--bester-platz`: je Stadt der Werkstattplatz mit dem höchsten Deckungsbeitrag statt eines festen. Das ist die Wahl, die ein aufmerksamer Spieler beim Aufbau trifft, und damit die realistische Obergrenze, an der sich eine Bremse messen lassen muss. **Der Versuch, den Kapazitätsunterhalt daran neu zu eichen, ist gescheitert – und das ist das Ergebnis:** Beim klug wählenden, anpassungsfähigen Händler beträgt die Abgabe **3 849 Taler bei 550 000 Gesamtkosten**, also 0,7 %. Sie hängt an der Zahl der Produktionsstätten und wächst quadratisch darin – wer denselben Erlös mit wenigen Stätten hochwertiger Ware erzielt, entgeht ihr fast vollständig. Drei Wege wurden gemessen und führen alle nicht zum Ziel: Eine härtere Grundeinheit macht ihn sogar **reicher** (140 → 2 633 870, 400 → 2 832 410, 800 → 2 852 762), weil sie den drosselnden Händler früher auf seinen ohnehin günstigeren Betriebspunkt zwingt. Eine Gewichtung der Stätten nach Warenstufe ändert nichts (2 909 668). Und der Adelsweg liegt bei dieser Warenwahl mit 2 800 078 **gleichauf** mit dem Händler – die Begründung der ursprünglichen Eichung, der Händler solle das Doppelte halten, trägt hier nicht mehr. Was den klugen Händler tatsächlich begrenzt, ist die **Marktsättigung** (Abschlag 13 bis 21 %, Vermögen pendelt bei 2,6 bis 2,9 Millionen) und die Nähe zum Vermögensgesetz, dessen Grenze bei 2 bis 6 Millionen liegt. Der Kapazitätsunterhalt bleibt unverändert bei 140: Er wirkt gegen den Mengenhändler, für den er gebaut wurde, und eine Zahl zu ändern, die ohnehin nicht greift, wäre Symbolpolitik.
