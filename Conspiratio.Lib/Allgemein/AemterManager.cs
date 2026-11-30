@@ -172,11 +172,6 @@ namespace Conspiratio.Lib.Allgemein
 
         #region Wahl-Auszählung am Jahresende
 
-        private static IEnumerable<int> ErmittleKandidatenIds(WahlAbhalten wahl)
-        {
-            return wahl.GetKandidaten().Where(kandidatId => kandidatId != 0);
-        }
-
         /// <summary>
         /// Liefert die Wahlen, an denen ein menschlicher Spieler beteiligt ist (als Kandidat oder Wähler)
         /// und die daher interaktiv ausgezählt werden. Sortiert nach Amtsstufe absteigend (höchstes Amt
@@ -240,8 +235,11 @@ namespace Conspiratio.Lib.Allgemein
 
             var kandidaten = new List<WahlKandidat>();
 
-            foreach (int kandidatId in ErmittleKandidatenIds(wahl))
-                kandidaten.Add(new WahlKandidat(kandidatId, SW.Dynamisch.GetSpWithID(kandidatId).GetKompletterName()));
+            foreach (int kandidatId in wahl.GetKandidaten())
+            {
+                if (kandidatId != 0)
+                    kandidaten.Add(new WahlKandidat(kandidatId, SW.Dynamisch.GetSpWithID(kandidatId).GetKompletterName()));
+            }
 
             int[] waehlerIds = ErmittleWaehlerSpielerIds(wahlId);
             var waehler = new List<WahlWaehler>();
@@ -299,9 +297,15 @@ namespace Conspiratio.Lib.Allgemein
         public WahlErgebnis WerteWahlAus(int wahlId, IReadOnlyList<int> stimmenIndizes)
         {
             var wahl = SW.Dynamisch.GetWahlX(wahlId);
-            int[] kandidaten = ErmittleKandidatenIds(wahl).ToArray();
+            int[] kandidaten = wahl.GetKandidaten();
+            int kandAnzahl = 0;
+            foreach (int kandidatId in kandidaten)
+            {
+                if (kandidatId != 0)
+                    kandAnzahl++;
+            }
 
-            if (kandidaten.Length == 0)
+            if (kandAnzahl == 0)
                 throw new InvalidOperationException($"Wahl {wahlId} kann ohne Bewerber nicht ausgezählt werden.");
 
             bool warLoswahl = false;
@@ -311,23 +315,47 @@ namespace Conspiratio.Lib.Allgemein
             {
                 // Keine Wähler -> reine Loswahl
                 warLoswahl = true;
-                gewinnerIndex = SW.Statisch.Rnd.Next(0, kandidaten.Length);
+                gewinnerIndex = SW.Statisch.Rnd.Next(0, kandAnzahl);
             }
             else
             {
-                int[] hatStimmen = new int[kandidaten.Length];
+                int[] hatStimmen = new int[kandAnzahl];
 
                 foreach (int index in stimmenIndizes)
                     hatStimmen[index]++;
 
+                int max = 0;
+                int maxAnzahl = 0;
+                gewinnerIndex = 0;
+                for (int i = 0; i < hatStimmen.Length; i++)
+                {
+                    if (hatStimmen[i] > max)
+                    {
+                        max = hatStimmen[i];
+                        maxAnzahl = 1;
+                        gewinnerIndex = i;
+                    }
+                    else if (hatStimmen[i] == max)
+                        maxAnzahl++;
+                }
+
                 // Haben mehrere die Höchstzahl an Stimmen, entscheidet das Los unter ihnen
-                int max = hatStimmen.Max();
-                int[] fuehrendeIndizes = Enumerable.Range(0, kandidaten.Length).Where(i => hatStimmen[i] == max).ToArray();
-                warLoswahl = fuehrendeIndizes.Length > 1;
-                gewinnerIndex = fuehrendeIndizes[warLoswahl ? SW.Statisch.Rnd.Next(0, fuehrendeIndizes.Length) : 0];
+                if (maxAnzahl > 1)
+                {
+                    warLoswahl = true;
+                    int losIndex = SW.Statisch.Rnd.Next(0, maxAnzahl);
+                    for (int i = gewinnerIndex; i < hatStimmen.Length; i++)
+                    {
+                        if (hatStimmen[i] == max && losIndex-- == 0)
+                        {
+                            gewinnerIndex = i;
+                            break;
+                        }
+                    }
+                }
             }
 
-            int gewinnerId = kandidaten[gewinnerIndex];
+            int gewinnerId = GetKandidatNachStimmindex(kandidaten, gewinnerIndex);
             string amtName = SW.Statisch.GetAmtwithID(wahl.AmtID).GetAmtsname(true);
             string gebietName = SW.Dynamisch.GetGebietwithID(wahl.GebietID, wahl.Stufe).GetGebietsName();
             string gewinnerName = SW.Dynamisch.GetSpWithID(gewinnerId).GetKompletterName();
@@ -336,7 +364,7 @@ namespace Conspiratio.Lib.Allgemein
             // (vor VergebeAmt, das die Kandidatenliste der Wahl abräumt).
             foreach (int kandidatId in kandidaten)
             {
-                if (kandidatId < SW.Statisch.GetMinKIID())
+                if (kandidatId != 0 && kandidatId < SW.Statisch.GetMinKIID())
                     SW.Dynamisch.GetHumWithID(kandidatId).GetSpielerStatistik().SWahlenTeilgenommen++;
             }
 
@@ -346,6 +374,18 @@ namespace Conspiratio.Lib.Allgemein
             VergebeAmt(wahl, gewinnerId);
 
             return new WahlErgebnis(gewinnerId, gewinnerName, amtName, gebietName, warLoswahl);
+        }
+
+        private static int GetKandidatNachStimmindex(int[] kandidaten, int index)
+        {
+            // Stimmindizes zählen wie die Wahlanzeige nur besetzte Bewerberplätze.
+            foreach (int kandidatId in kandidaten)
+            {
+                if (kandidatId != 0 && index-- == 0)
+                    return kandidatId;
+            }
+
+            throw new ArgumentOutOfRangeException(nameof(index));
         }
 
         /// <summary>

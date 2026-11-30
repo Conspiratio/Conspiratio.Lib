@@ -65,6 +65,36 @@ namespace Conspiratio.Lib.Tests
             Assert.Equal(1, ergebnis.GewinnerId);
         }
 
+        [Theory]
+        [InlineData(1, false)]
+        [InlineData(2, false)]
+        [InlineData(1, true)]
+        public void WahlOhneLueckenBehaeltDieZufallsfolge(int seed, bool ohneStimmen)
+        {
+            TestSpielwelt.Starte(seed: 1);
+            SW.Dynamisch.AmtVonXfreigeben(SW.Dynamisch.GetStadtwithID(1).GetAmtX(1));
+            var wahl = SW.Dynamisch.GetWahlX(1);
+            int[] kandidaten =
+            {
+                TestSpielwelt.SetzeKiGegner(1, 0),
+                TestSpielwelt.SetzeKiGegner(2, 0),
+                TestSpielwelt.SetzeKiGegner(3, 0)
+            };
+            for (int platz = 0; platz < kandidaten.Length; platz++)
+                wahl.SetKandidatenXAufY(platz, kandidaten[platz]);
+
+            var zufall = new Random(seed);
+            int[] auslosbareIndizes = ohneStimmen ? new[] { 0, 1, 2 } : new[] { 0, 2 };
+            int erwarteterGewinner = kandidaten[auslosbareIndizes[zufall.Next(0, auslosbareIndizes.Length)]];
+            SW.Statisch.SetRnd(seed);
+
+            var ergebnis = new AemterManager().WerteWahlAus(1, ohneStimmen ? null : new[] { 2, 0 });
+
+            Assert.True(ergebnis.WarLoswahl);
+            Assert.Equal(erwarteterGewinner, ergebnis.GewinnerId);
+            Assert.Equal(zufall.Next(), SW.Statisch.Rnd.Next());
+        }
+
         [Fact]
         public void WahlOhneBewerberKannNichtAusgezaehltWerden()
         {
