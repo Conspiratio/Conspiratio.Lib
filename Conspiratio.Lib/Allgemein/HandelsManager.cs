@@ -192,7 +192,8 @@ namespace Conspiratio.Lib.Allgemein
         }
 
         /// <summary>
-        /// Kauft Rohstoffe zum Stadtpreis plus Einkaufszuschlag (begrenzt durch Stadtvorrat,
+        /// Kauft Rohstoffe zum Stadtpreis plus Einkaufszuschlag (begrenzt durch Stadtvorrat
+        /// einschließlich vorgemerkter Käufe und Verkäufe,
         /// eigene Taler und den verfügbaren Lagerraum).
         /// </summary>
         /// <returns>Die tatsächlich gekaufte (und eingelagerte) Anzahl.</returns>
@@ -209,13 +210,17 @@ namespace Conspiratio.Lib.Allgemein
             if (anzahl <= 0)
                 return 0;
 
-            if (anzahl > SW.Dynamisch.GetStadtwithID(stadtId).GetRohstoffIDXVorrat(rohstoffId))
+            var stadt = SW.Dynamisch.GetStadtwithID(stadtId);
+            int verfuegbarerVorrat = stadt.GetRohstoffIDXVorrat(rohstoffId)
+                + SW.Dynamisch.GetVorgemerkteRohstoffAenderung(stadtId, rohstoffId);
+
+            if (anzahl > verfuegbarerVorrat)
             {
                 fehler = "Der Lagerstand in der Stadt reicht nicht aus.";
                 return 0;
             }
 
-            int preis = SW.Dynamisch.GetStadtwithID(stadtId).GetRohstoffPreisVonIDX(rohstoffId) + SW.Statisch.GetEinkaufspreisZuschlag();
+            int preis = stadt.GetRohstoffPreisVonIDX(rohstoffId) + SW.Statisch.GetEinkaufspreisZuschlag();
 
             if (anzahl * preis >= spieler.GetTaler())
             {

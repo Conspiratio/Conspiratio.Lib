@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Rohstoffkäufe berücksichtigen vorgemerkte Käufe und Verkäufe aller Spieler. Am Jahresende wird je Stadt und Rohstoff nur der Saldo gebucht, unabhängig von der Spielerreihenfolge.
+
+**[EN]**
+- Resource purchases account for all players' pending purchases and sales. At year-end, only the net change per city and resource is applied, regardless of player order.
+
 ## 3.97.0
 
 _15.08.2026_
