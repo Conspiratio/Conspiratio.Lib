@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Das Jahresbuch stürzt nicht mehr ab, wenn eine Werkstätte ohne Arbeiter keinen Ertrag liefert. Kleine Erträge ohne Produktionsschwankung behalten ihre Menge und erhalten normale Qualität.
+
+**[EN]**
+- The yearbook no longer crashes when a workshop without workers produces nothing. Small yields without production variance keep their quantity and receive normal quality.
+
 ## 3.97.0
 
 _15.08.2026_
