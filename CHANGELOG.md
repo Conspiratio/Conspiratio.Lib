@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Korrektur: Stirbt ein KI-Ehepartner, endet die Ehe unabhängig vom Testament. Die Partnersuche ist wieder möglich; ein anderer eingesetzter Erbe bleibt eingetragen (#48).
+
+**[EN]**
+- Fixed AI spouses' deaths ending the marriage only if they were the designated heir. The surviving player can look for a new partner without changing a different designated heir (#48).
+
 ## 3.97.0
 
 _15.08.2026_

@@ -27,7 +27,7 @@ namespace Conspiratio.Lib.Allgemein
         /// Führt die Todesfälle unter den KI-Spielern durch: zuerst die feststehenden Tode (GetStirbt),
         /// dann die Zufallstode nach der Sterbeformel (verbleibende Lebensjahre plus Zufall −1..+1 ≤ 0).
         /// Jeder Tote verliert über KIstirbt sein Amt (wodurch eine Wahl entsteht), wird verjüngt und
-        /// seine Delikte verfallen bis auf eins.
+        /// seine Delikte verfallen bis auf eins. Ehe und Erbeinsetzung des Verstorbenen werden getrennt bereinigt.
         /// </summary>
         /// <returns>Je Verstorbenem eine Meldung "Name (Alter†)" in der Reihenfolge der Verarbeitung.</returns>
         [PublicAPI]
