@@ -399,7 +399,8 @@ namespace Conspiratio.Lib.Allgemein
 
         /// <summary>
         /// Wickelt die laufenden Sabotagen des Spielers ab: mit einer gewissen Chance richten die
-        /// Saboteure beim Ziel einen vermögensabhängigen Schaden an; abgelaufene Sabotagen werden entfernt.
+        /// Saboteure beim Ziel einen vermögensabhängigen Schaden an. Jeder Versuch verbraucht ein
+        /// Vertragsjahr; abgelaufene Aufträge werden entfernt.
         /// </summary>
         /// <returns>Die zusammengefasste Meldung oder null, wenn nichts sabotiert wurde.</returns>
         [PublicAPI]
@@ -410,7 +411,8 @@ namespace Conspiratio.Lib.Allgemein
 
             for (int i = 1; i < SW.Statisch.GetMaxKIID(); i++)
             {
-                if (spieler.GetAktiveSabotage(i).GetDauer() <= 0)
+                var auftrag = spieler.GetAktiveSabotage(i);
+                if (auftrag.GetDauer() <= 0)
                     continue;
 
                 int chance = 2;
@@ -420,20 +422,20 @@ namespace Conspiratio.Lib.Allgemein
                 if (SW.Dynamisch.GetSpWithID(i).CheckPrivilegX(19))
                     chance = 4;
 
-                if (SW.Statisch.Rnd.Next(0, chance) != 1)
-                    continue;
+                if (SW.Statisch.Rnd.Next(0, chance) == 1)
+                {
+                    int sabMaechtigkeit = SW.Statisch.Rnd.Next(1, 9);
+                    int schaden = SW.Dynamisch.GetSpWithID(i).GetGesamtVermoegen(i) * sabMaechtigkeit / 100;
 
-                int sabMaechtigkeit = SW.Statisch.Rnd.Next(1, 9);
-                int schaden = SW.Dynamisch.GetSpWithID(i).GetGesamtVermoegen(i) * sabMaechtigkeit / 100;
+                    zeilen.Add("Es gelang Euren Saboteueren bei " + SW.Dynamisch.GetSpWithID(i).GetKompletterName() + " " +
+                               SabotageStaerkeText(sabMaechtigkeit) + " Schäden in Höhe von " + schaden + " anzurichten.");
 
-                zeilen.Add("Es gelang Euren Saboteueren bei " + SW.Dynamisch.GetSpWithID(i).GetKompletterName() + " " +
-                           SabotageStaerkeText(sabMaechtigkeit) + " Schäden in Höhe von " + schaden + " anzurichten.");
+                    SW.Dynamisch.GetSpWithID(i).ErhoeheTaler(-schaden);
+                }
 
-                SW.Dynamisch.GetSpWithID(i).ErhoeheTaler(-schaden);
+                auftrag.ReduziereDauerUmEins();
 
-                spieler.GetAktiveSabotage(i).ReduziereDauerUmEins();
-
-                if (spieler.GetAktiveSabotage(i).GetDauer() <= 0)
+                if (auftrag.GetDauer() <= 0)
                     spieler.AktiveSabotageEntfernen(i);
             }
 

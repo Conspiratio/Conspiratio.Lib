@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Fehlerbehebung Sabotage (Issue #51): Auch Fehlversuche zählen als Vertragsjahr. Nach fünf Jahren endet der Auftrag, sodass für das sechste Jahr keine Gebühr mehr anfällt.
+
+**[EN]**
+- Sabotage fix (issue #51): Failed attempts count toward the contract term. The order ends after five years, so there is no sixth-year fee.
+
 ## 3.97.0
 
 _15.08.2026_
