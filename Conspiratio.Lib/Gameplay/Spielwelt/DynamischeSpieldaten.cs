@@ -631,21 +631,34 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             }
         }
 
+        internal int GetVorgemerkteRohstoffAenderung(int stadtId, int rohstoffId)
+        {
+            int aenderung = 0;
+            for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
+                aenderung += GetHumWithID(i).GetEinVerkaeufeInStadtXVonRohstoffIDY(stadtId, rohstoffId);
+
+            return aenderung;
+        }
+
         public void RohBedarfAktRundenEnde()
         {
-            //Die von den menschlichen Spielern verkauften Rohstoffe
+            int aktiveSpieler = GetAktivSpielerAnzahl();
             for (int j = 1; j < SW.Statisch.GetMaxStadtID(); j++)
             {
+                var stadt = GetStadtwithID(j);
                 for (int k = 1; k < SW.Statisch.GetMaxRohID(); k++)
                 {
-                    for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
+                    int aenderung = 0;
+                    for (int i = 1; i <= aktiveSpieler; i++)
                     {
-                        int temp = GetHumWithID(i).GetEinVerkaeufeInStadtXVonRohstoffIDY(j, k);
-                        GetStadtwithID(j).ErhoeheRohstoffVorratWithIDXByY(k, temp);
-                        GetHumWithID(i).SetEinVerkaeufeInStadtXVonRohstoffIDYAufZ(j, k, 0);
+                        var spieler = GetHumWithID(i);
+                        aenderung += spieler.GetEinVerkaeufeInStadtXVonRohstoffIDY(j, k);
+                        spieler.SetEinVerkaeufeInStadtXVonRohstoffIDYAufZ(j, k, 0);
                     }
-                    //Und jene auch etwas verbrauchen
-                    GetStadtwithID(j).ErhoeheRohstoffVorratWithIDXByY(k, -GetStadtwithID(j).GetEinwohner() / 10);
+
+                    // Erst den Saldo buchen, damit die Untergrenze null nicht von der Spielerreihenfolge abhängt.
+                    stadt.ErhoeheRohstoffVorratWithIDXByY(k, aenderung);
+                    stadt.ErhoeheRohstoffVorratWithIDXByY(k, -stadt.GetEinwohner() / 10);
                 }
             }
         }
