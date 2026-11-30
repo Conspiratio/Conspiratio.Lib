@@ -25,9 +25,34 @@ namespace Conspiratio.Lib.Gameplay.Titel
         public int AbTaler { get; }
 
         /// <summary>
-        /// Hat aktuell noch keine Auswirkung. Ist wahrscheinlich für einen Ansehensbonus durch den Titel gedacht gewesen.
+        /// Ansehensbonus des Titels: Bürger 5, Edelmann 10, Ritter 20, Landherr 35, Freiherr 55,
+        /// Baron 75, Graf 100, Fürst 125, Herzog 150. Fliesst über
+        /// <see cref="Personen.Spieler.GetStandesAnsehen"/> in die Beurteilung einer Person ein
+        /// (Gericht und Geschworene des Schuldenprozesses) - und ausdrücklich nur dort, nicht in
+        /// die Wahl.
         /// </summary>
         public int BonusAnsehen { get; }
+
+        /// <summary>
+        /// Anteil von <see cref="AbTaler"/> (in Prozent), den der standesgemäße Aufwand eines Titels
+        /// jährlich kostet.
+        ///
+        /// Bewusst aus der Talerschwelle abgeleitet statt als eigene Tabelle: So können Rang und Kosten
+        /// nicht auseinanderlaufen, und wer die Schwelle gerade hält, braucht genau diese Rendite, nur
+        /// um sie zu halten. Die beiden titellosen Ränge (Herr, Bürger) haben Schwelle 0 und kosten
+        /// damit von selbst nichts – der Spielanfang bleibt unberührt.
+        /// </summary>
+        public const int AufwandProzent = 10;
+
+        /// <summary>
+        /// Was das Führen dieses Titels den Träger im Jahr kostet (Hofhaltung, Gesinde,
+        /// Repräsentation). Fällt in der Jahresabrechnung an, siehe
+        /// <c>AbrechnungsManager.ErstelleAbrechnungFuerAktivenSpieler</c>.
+        /// </summary>
+        public int GetJahresaufwand()
+        {
+            return AbTaler * AufwandProzent / 100;
+        }
 
         public Adelstitel(int id, string nameMaennlich, string nameWeiblich, int abTaler, int bonusAnsehen)
         {

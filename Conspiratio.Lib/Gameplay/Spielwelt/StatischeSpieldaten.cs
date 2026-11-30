@@ -216,7 +216,6 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
         private IPrivileg[] Privilegien;
 
         private double KupplerProzente;
-        private int AnsehenProTaler;
         #endregion
 
         #region Ereignisse
@@ -305,9 +304,12 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             //Hoechstzahl Anwesen
             GesetzDefUntergrenze[2] = 4;
             GesetzDefObergrenze[2] = 14;
-            //Maxmimale Taler
-            GesetzDefUntergrenze[3] = 5;
-            GesetzDefObergrenze[3] = 30;
+            //Maxmimale Taler (in Hunderttausend, gemessen am Gesamtvermoegen). Die Bandbreite liegt
+            //hoeher als zu Zeiten der reinen Bargeldpruefung: Betriebe, Waren und Anwesen zaehlen jetzt
+            //mit, dieselben Zahlen wuerden also viel frueher greifen. 20 = 2 Mio. ist die strengste
+            //Gesetzeslage - ein Wert, den ein Einsteiger nie sieht.
+            GesetzDefUntergrenze[3] = 20;
+            GesetzDefObergrenze[3] = 60;
             //Gluecksspiel
             GesetzDefUntergrenze[4] = 0;
             GesetzDefObergrenze[4] = 1;
@@ -568,24 +570,24 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             //Die Basisklasse, wenn jemand kein Amt trägt:
             Aemter[0] = new Amt(0, "Ohne Amt;Ohne Amt", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             //Stufe 0 - Politische Ämter
-            Aemter[1] = new AmtRatsherr(1, "Ratsherr;Ratsherrin", 100, 20, 5, 40, 4, 5, 6, 1, 3, 700);
-            Aemter[2] = new AmtRatsherr(2, "Ratsherr;Ratsherrin", 100, 20, 5, 40, 4, 5, 6, 1, 3, 700);
-            Aemter[3] = new AmtRatsherr(3, "Ratsherr;Ratsherrin", 100, 20, 5, 40, 4, 5, 6, 1, 3, 700);
-            Aemter[4] = new AmtBaumeister(4, "Baumeister;Baumeisterin", 50, 5, 10, 10, 7, 0, 0, 3, 7, 1000);
-            Aemter[5] = new AmtRichter(5, "Richter;Richterin", 50, 5, 10, 5, 7, 0, 0, 3, 8, 900);
-            Aemter[6] = new AmtKaemmerer(6, "Kämmerer;Kämmerin", 50, 10, 10, 20, 7, 0, 0, 3, 8, 800);
-            Aemter[7] = new AmtBuergermeister(7, "Bürgermeister;Bürgermeisterin", 25, 30, 20, 30, 22, 0, 0, 5, 12, 1500);
+            Aemter[1] = new AmtRatsherr(1, "Ratsherr;Ratsherrin", 100, 20, 5, 40, 4, 5, 6, 1, 3, 1400);
+            Aemter[2] = new AmtRatsherr(2, "Ratsherr;Ratsherrin", 100, 20, 5, 40, 4, 5, 6, 1, 3, 1400);
+            Aemter[3] = new AmtRatsherr(3, "Ratsherr;Ratsherrin", 100, 20, 5, 40, 4, 5, 6, 1, 3, 1400);
+            Aemter[4] = new AmtBaumeister(4, "Baumeister;Baumeisterin", 50, 5, 10, 10, 7, 0, 0, 3, 7, 2000);
+            Aemter[5] = new AmtRichter(5, "Richter;Richterin", 50, 5, 10, 5, 7, 0, 0, 3, 8, 1800);
+            Aemter[6] = new AmtKaemmerer(6, "Kämmerer;Kämmerin", 50, 10, 10, 20, 7, 0, 0, 3, 8, 1600);
+            Aemter[7] = new AmtBuergermeister(7, "Bürgermeister;Bürgermeisterin", 25, 30, 20, 30, 22, 0, 0, 5, 12, 3000);
             //Stufe 0 - Kirchliche Ämter
-            Aemter[8] = new AmtPriester(8, "Priester;Priesterin", 50, -10, 10, -10, 10, 0, 0, 2, 4, 200);
-            Aemter[9] = new AmtPriester(9, "Priester;Priesterin", 50, -10, 10, -10, 10, 0, 0, 2, 4, 200);
-            Aemter[10] = new AmtDomherr(10, "Domherr;Domherrin", 25, 0, 25, 10, 27, 0, 0, 4, 10, 700);
+            Aemter[8] = new AmtPriester(8, "Priester;Priesterin", 50, -10, 10, -10, 10, 0, 0, 2, 4, 400);
+            Aemter[9] = new AmtPriester(9, "Priester;Priesterin", 50, -10, 10, -10, 10, 0, 0, 2, 4, 400);
+            Aemter[10] = new AmtDomherr(10, "Domherr;Domherrin", 25, 0, 25, 10, 27, 0, 0, 4, 10, 1400);
             //Stufe 0 - Militärische Ämter
-            Aemter[11] = new AmtStadtwache(11, "Stadtwache;Stadtwache", 100, 50, 3, 30, 14, 15, 0, 1, 2, 150);
-            Aemter[12] = new AmtFolterknecht(12, "Folterknecht;Foltermagd", 100, 50, 3, 30, 14, 15, 0, 1, 2, 150);
-            Aemter[13] = new AmtHenker(13, "Henker;Henkerin", 100, 50, 3, 30, 14, 15, 0, 1, 2, 150);
-            Aemter[14] = new AmtWachkommandant(14, "Wachkommandant;Wachkommandantin", 100, 60, 8, 40, 16, 0, 0, 3, 6, 350);
-            Aemter[15] = new AmtKerkermeister(15, "Kerkermeister;Kerkermeisterin", 100, 60, 8, 40, 16, 0, 0, 3, 6, 350);
-            Aemter[16] = new AmtStadtkommandant(16, "Stadtkommandant;Stadtkommandantin", 50, 50, 15, 30, 33, 0, 0, 5, 10, 800);
+            Aemter[11] = new AmtStadtwache(11, "Stadtwache;Stadtwache", 100, 50, 3, 30, 14, 15, 0, 1, 2, 300);
+            Aemter[12] = new AmtFolterknecht(12, "Folterknecht;Foltermagd", 100, 50, 3, 30, 14, 15, 0, 1, 2, 300);
+            Aemter[13] = new AmtHenker(13, "Henker;Henkerin", 100, 50, 3, 30, 14, 15, 0, 1, 2, 300);
+            Aemter[14] = new AmtWachkommandant(14, "Wachkommandant;Wachkommandantin", 100, 60, 8, 40, 16, 0, 0, 3, 6, 700);
+            Aemter[15] = new AmtKerkermeister(15, "Kerkermeister;Kerkermeisterin", 100, 60, 8, 40, 16, 0, 0, 3, 6, 700);
+            Aemter[16] = new AmtStadtkommandant(16, "Stadtkommandant;Stadtkommandantin", 50, 50, 15, 30, 33, 0, 0, 5, 10, 1600);
             //Stufe 1 - Politische Ämter
             Aemter[17] = new AmtGeheimrat(17, "Geheimrat;Geheimrätin", 20, 40, 30, 50, 20, 21, 0, 6, 15, 2000);
             Aemter[18] = new AmtGeheimrat(18, "Geheimrat;Geheimrätin", 20, 40, 30, 50, 20, 21, 0, 6, 15, 2000);
@@ -654,7 +656,11 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             NeuerSpielerStadtwahlkosten = 150;
 
             ChanceFuerKind = 3;
-            ChanceFuerKindStirbt = 10;
+            // Kehrwert der Wahrscheinlichkeit, mit der ein Kind je Jahr am frühen Kindestod stirbt:
+            // 33 entspricht rund 3 %. Der ursprüngliche Wert 10 (= 10 % pro Jahr, lebenslang) ließ ein
+            // Kind das 18. Lebensjahr nur mit etwa 15 % Wahrscheinlichkeit erreichen. Im WinForms-Original
+            // lief die Prüfschleife wegen eines falschen Startindex nie – der Wert war nie erprobt.
+            ChanceFuerKindStirbt = 33;
 
             StartGold = 1000;
             Startlagerraum = 30;
@@ -668,8 +674,6 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             VergifteterWeinChance = 5;
 
             maxAnzahlSkills = 11;
-
-            AnsehenProTaler = 2500;
 
             Kirchenzehnt = 0.1;
             Konvertierkosten = 2000;
@@ -1488,7 +1492,6 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
         public double GetKirchenzehnt() { return Kirchenzehnt; }
         public int GetKonvertierkosten() { return Konvertierkosten; }
         public int GetAustrittskosten() { return Austrittskosten; }
-        public int GetAnsehenProTaler() { return AnsehenProTaler; }
         public int GetMaxAnzahlSkills() { return maxAnzahlSkills; }
         public int GetKartenSpielenMinTaler() { return KartenSpielenMinTaler; }
         public double GetKartenSpielenProzentsatz() { return kartenSpielenProzentsatz; }

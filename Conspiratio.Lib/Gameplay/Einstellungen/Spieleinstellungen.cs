@@ -10,16 +10,13 @@ namespace Conspiratio.Lib.Gameplay.Einstellungen
     public class Spieleinstellungen
     {
         /// <summary>
-        /// Gibt an, wie hoch die Aggressivität der KI-Spieler sein soll. Dies bezieht sich u.a. auf die Häufigkeit von Anklagen und die Häufigkeit der Aktionen in den Militärstütztpunkten.
+        /// Aggressivität der KI-Spieler als Prozentwert (1–100, Standard 50). Steuert sämtliche
+        /// feindseligen und militärischen KI-Aktivitäten: die Bosheit der KI-Charaktere (und damit
+        /// Beleidigungen, Duelle, Sabotage, Anschwärzen und KI-Verbrechen), Anklagen, Gerichtsurteile,
+        /// Amtsenthebungen sowie Ausbau und Aktionen der Militärstützpunkte. 50 % entspricht dem
+        /// bisherigen Normalwert; alte Spielstände (Wert 0) werden wie 50 % behandelt.
         /// </summary>
-        public EnumSchwierigkeitsgrad AggressivitaetKISpieler { get; set; } = EnumSchwierigkeitsgrad.Mittel;
-
-        /// <summary>
-        /// Aktivität der KI-Spieler in den Militärstützpunkten als Prozentwert (1–100, Standard 50). Bestimmt
-        /// die Häufigkeit von Ausbau, Rekrutierung und Aktionen; 50 % entspricht dem bisherigen Normalwert.
-        /// Alte Spielstände (Wert 0) werden wie 50 % behandelt.
-        /// </summary>
-        public int KiAktivitaetProzent { get; set; } = 50;
+        public int KiAggressivitaetProzent { get; set; } = 50;
 
         /// <summary>
         /// Der bei der Spielerstellung optional gewählte Auftrag (Mission). Standard

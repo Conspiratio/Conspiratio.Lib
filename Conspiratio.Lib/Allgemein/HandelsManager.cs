@@ -1,3 +1,5 @@
+﻿using System;
+
 using Conspiratio.Lib.Gameplay.Niederlassung;
 using Conspiratio.Lib.Gameplay.Spielwelt;
 
@@ -14,6 +16,31 @@ namespace Conspiratio.Lib.Allgemein
     public class HandelsManager
     {
         #region Werkstätten
+
+        /// <summary>
+        /// Aufschlag je bereits besessenem Betrieb, in Prozent des bisherigen Preises (125 = +25 %).
+        /// Balancing-Startwert – siehe Spec „Handelsbalancing".
+        /// </summary>
+        public const int SteigerungProzent = 125;
+
+        /// <summary>
+        /// Obergrenze der Staffelstufen. Zwingend als Überlaufschutz: Ohne Deckel überschreitet
+        /// <c>2000 * 1,25^n</c> ab etwa dem 62. Betrieb <c>int.MaxValue</c>, und 84 sind besitzbar.
+        /// Beim Kalibrieren nicht ersatzlos anheben.
+        /// </summary>
+        public const int MaxSteigerungsstufen = 20;
+
+        /// <summary>
+        /// Aufschlag je Betrieb <i>jenseits</i> von <see cref="MaxSteigerungsstufen"/>, wieder in Prozent
+        /// des bisherigen Preises (105 = +5 %).
+        ///
+        /// Ohne diese Fortsetzung endete die Expansionsbremse genau dort, wo das Endspiel beginnt: Ab dem
+        /// 21. Betrieb blieb der Grenzpreis konstant, während der Grenzertrag weiter stieg. Der flache
+        /// Satz hält den Überlaufschutz trotzdem: Besitzbar sind 84 Betriebe (14 Städte mal 6
+        /// Plätze), der teuerste Fall ist damit 40 000 * 1,25^20 * 1,05^64, also rund 83 Millionen –
+        /// zwei Größenordnungen unter <c>int.MaxValue</c>.
+        /// </summary>
+        public const int SteigerungProzentDanach = 105;
 
         [PublicAPI]
         public int RohstoffIdAnPlatz(int stadtId, int werkstattNr)
@@ -60,16 +87,51 @@ namespace Conspiratio.Lib.Allgemein
             return false;
         }
 
+        /// <summary>
+        /// Kaufpreis des Werkstattplatzes, gestaffelt nach der Zahl der reichsweit bereits besessenen
+        /// Betriebe. Der erste bleibt beim Grundpreis der Ware; die nächsten
+        /// <see cref="MaxSteigerungsstufen"/> kosten je
+        /// <see cref="SteigerungProzent"/> des vorherigen, alle danach je
+        /// <see cref="SteigerungProzentDanach"/>.
+        ///
+        /// Bewusst als Ganzzahlschleife statt <c>Math.Pow</c>: exakt, deterministisch und ohne
+        /// Gleitkomma im Kern der Ökonomie – E2E-Läufe müssen seed-reproduzierbar bleiben.
+        /// </summary>
         [PublicAPI]
         public int GetWerkstattKaufpreis(int stadtId, int werkstattNr)
         {
-            return SW.Dynamisch.GetRohstoffwithID(RohstoffIdAnPlatz(stadtId, werkstattNr)).GetWSKaufpreis();
+            int preis = SW.Dynamisch.GetRohstoffwithID(RohstoffIdAnPlatz(stadtId, werkstattNr)).GetWSKaufpreis();
+            int besessen = SW.Dynamisch.GetAktHum().ZaehleWerkstaetten();
+            int steileStufen = Math.Min(besessen, MaxSteigerungsstufen);
+
+            for (int i = 0; i < steileStufen; i++)
+                preis = (preis * SteigerungProzent) / 100;
+
+            for (int i = steileStufen; i < besessen; i++)
+                preis = (preis * SteigerungProzentDanach) / 100;
+
+            return preis;
         }
 
+        /// <summary>
+        /// Verkaufserlös eines Werkstattplatzes: drei Viertel des <b>ungestaffelten</b> Grundpreises der
+        /// Ware (<see cref="Rohstoffe.Rohstoff.GetWSKaufpreis"/>).
+        ///
+        /// Bewusst <b>ohne</b> die Besitzstaffelung aus <see cref="GetWerkstattKaufpreis"/>: Der
+        /// Staffelfaktor sitzt auf dem Grundpreis der jeweiligen Ware (Stufe 1 = 2 000, Stufe 2 = 10 000,
+        /// Stufe 3 = 40 000), der Zähler läuft aber reichsweit über <i>alle</i> Betriebe. Ein gestaffelter
+        /// Verkaufspreis hinge damit nicht davon ab, was der Betrieb gekostet hat, sondern davon, wie
+        /// viele <i>andere</i> Betriebe man gerade besitzt – daraus ließ sich eine Geldpumpe bauen:
+        /// billige Stufe-1-Betriebe verkaufen (der Zähler sinkt), einen teuren Stufe-3-Betrieb günstig
+        /// kaufen, die billigen zurückkaufen (der Zähler steigt) und den teuren stark überhöht verkaufen.
+        ///
+        /// Am ungestaffelten Grundpreis gemessen verliert jeder Rückkauf-Zyklus, auch über Warenstufen
+        /// hinweg – und die beabsichtigte Expansionsbremse wirkt sogar schärfer.
+        /// </summary>
         [PublicAPI]
         public int GetWerkstattVerkaufspreis(int stadtId, int werkstattNr)
         {
-            return (GetWerkstattKaufpreis(stadtId, werkstattNr) * 3) / 4;
+            return SW.Dynamisch.GetRohstoffwithID(RohstoffIdAnPlatz(stadtId, werkstattNr)).GetWSVerkaufspreis();
         }
 
         /// <summary>

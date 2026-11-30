@@ -62,6 +62,11 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             {
                 Amtsenthebungen[i] = new Amtsenthebung(0, 0, 0, 0);
             }
+
+            // Muss hier mit zurueckgesetzt werden: NeuInitialisieren legt keinen neuen Spielstand an,
+            // sondern setzt die Felder des vorhandenen. Ohne diese Zeile nimmt ein neues Spiel die
+            // Antragssperren des vorigen mit.
+            Spielstand.Absetzungssperren = null;
             #endregion
 
             #region Rohstoffe
@@ -329,10 +334,12 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             Gesetze[0] = 0;
             //Bestechungen
             Gesetze[1] = 1;
-            //Höchstzahl Niederlassungen
-            Gesetze[2] = 3;
-            //Maxmimale Taler
-            Gesetze[3] = 10;
+            //Höchstzahl Niederlassungen: 4 = die eigene Untergrenze (GesetzDefUntergrenze[2]). Stand hier
+            //die 3, lag der Startwert unterhalb des überhaupt Einstellbaren – der erste Ministerwurf in
+            //GesetzXschaltenUmY zog ihn dauerhaft auf 4 hoch, selbst wenn gar nichts geändert werden sollte.
+            Gesetze[2] = 4;
+            //Maxmimale Taler: 30 = 3 Mio. Gesamtvermoegen (siehe GesetzDefUntergrenze[3])
+            Gesetze[3] = 30;
             //Gluecksspiel
             Gesetze[4] = 0;
             #endregion
@@ -428,8 +435,20 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             KSpieler[X].SetAlter(SW.Statisch.GetStartAlter() + SW.Statisch.Rnd.Next(0, 4));
         }
 
-        public void SetAmtsenthebungVonID(int OpferID)
+        /// <summary>
+        /// Setzt ein Amtsenthebungsverfahren gegen <paramref name="OpferID"/> an.
+        ///
+        /// <paramref name="antragstellerID"/> benennt, wer den Antrag stellt. Von 0 verschieden, greift
+        /// die Antragssperre: Derselbe Antragsteller kommt gegen dasselbe Opfer erst nach
+        /// <see cref="GetAbsetzungssperreJahre"/> Jahren wieder zum Zug. 0 heißt „niemand Bestimmtes“ –
+        /// so ruft das Gericht auf, dessen Urteil keine Sperre kennt und keine begründet.
+        /// </summary>
+        public void SetAmtsenthebungVonID(int OpferID, int antragstellerID = 0)
         {
+            // Die Sperre steht vor allem anderen: Ein gesperrter Antrag darf auch keinen Slot belegen.
+            if (IstAbsetzungGesperrt(antragstellerID, OpferID))
+                return;
+
             int aid = GetLeereAmtsenthebungsID();
 
             if (GetSpWithID(OpferID).GetAmtID() != 0)
@@ -447,6 +466,8 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
 
                 if (done == false)
                 {
+                    MerkeAbsetzungsantrag(antragstellerID, OpferID);
+
                     //Die 3 Waehler herausfinden
                     int[] waehlerAmtIDS = new int[3];
                     waehlerAmtIDS[0] = SW.Statisch.GetAmtwithID(GetSpWithID(OpferID).GetAmtID()).GetWaehler1AmtID();
@@ -483,7 +504,7 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
                         }
                     }
 
-                    SetAmtsenthebungDaten(aid, OpferID, wid[0], wid[1], wid[2]);
+                    SetAmtsenthebungDaten(aid, OpferID, wid[0], wid[1], wid[2], antragstellerID);
                 }
             }
             else
@@ -492,13 +513,114 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             }
         }
 
-        public void SetAmtsenthebungDaten(int x, int oid, int w1, int w2, int w3)
+        public void SetAmtsenthebungDaten(int x, int oid, int w1, int w2, int w3, int antragstellerID = 0)
         {
+            Amtsenthebungen[x].AntragstellerID = antragstellerID;
             Amtsenthebungen[x].OpferID = oid;
             Amtsenthebungen[x].Waehler1 = w1;
             Amtsenthebungen[x].Waehler2 = w2;
             Amtsenthebungen[x].Waehler3 = w3;
         }
+
+        #region Absetzungssperre
+
+        /// <summary>
+        /// Obergrenze der Sperrdauer – zugleich die Schwelle, ab der ein Vermerk aufgeräumt werden darf.
+        /// Sie muss mindestens so groß sein wie der größte Wert, den <see cref="GetAbsetzungssperreJahre"/>
+        /// liefern kann; sonst würde ein Vermerk weggeräumt, den eine später herabgesetzte Aggressivität
+        /// wieder brauchte.
+        /// </summary>
+        private const int MaxAbsetzungssperreJahre = 20;
+
+        /// <summary>
+        /// Die Sperrliste; wird bei Bedarf angelegt (aus älteren Spielständen kommt sie als null).
+        /// </summary>
+        public List<Absetzungssperre> GetAbsetzungssperren()
+        {
+            if (Spielstand.Absetzungssperren == null)
+                Spielstand.Absetzungssperren = new List<Absetzungssperre>();
+
+            return Spielstand.Absetzungssperren;
+        }
+
+        /// <summary>
+        /// Wie viele Jahre derselbe Antragsteller warten muss, bevor er dasselbe Opfer erneut absetzen
+        /// lassen darf: 20 Jahre bei niedrigster, 11 bei mittlerer, 2 bei höchster KI-Aggressivität.
+        ///
+        /// <b>Warum es die Sperre gibt.</b> Ohne sie stellte dieselbe KI den Antrag Jahr für Jahr, sobald
+        /// ihre Beziehung zum Spieler unter die Schwelle gerutscht war – und die rutscht nicht von allein
+        /// zurück. Wer ein Amt errang, saß damit in einem jährlichen Absetzungsverfahren fest.
+        ///
+        /// <b>Warum das kein Freibrief ist.</b> Antragsberechtigt sind die Inhaber der bis zu drei
+        /// Wähler-Ämter des betroffenen Amtes (<see cref="GetUntergebene"/>), und die Sperre gilt je
+        /// Antragsteller. Bei mittlerer Aggressivität und drei verfeindeten Vorgesetzten bleibt im Schnitt
+        /// alle drei bis vier Jahre ein Verfahren möglich.
+        /// </summary>
+        public int GetAbsetzungssperreJahre()
+        {
+            return InterpoliereNachAggressivitaet(20, 11, 2);
+        }
+
+        /// <summary>
+        /// Darf <paramref name="antragstellerID"/> derzeit keinen Antrag gegen <paramref name="opferID"/>
+        /// stellen? Ein Antragsteller 0 (Gericht) ist nie gesperrt.
+        /// </summary>
+        public bool IstAbsetzungGesperrt(int antragstellerID, int opferID)
+        {
+            return GetAbsetzungGesperrtBis(antragstellerID, opferID) > 0;
+        }
+
+        /// <summary>
+        /// Das erste Jahr, in dem <paramref name="antragstellerID"/> wieder gegen
+        /// <paramref name="opferID"/> vorgehen darf, oder 0, wenn keine Sperre besteht. Für die Anzeige
+        /// gedacht: Ein „geht nicht“ ohne Jahreszahl lässt den Spieler raten.
+        /// </summary>
+        public int GetAbsetzungGesperrtBis(int antragstellerID, int opferID)
+        {
+            if (antragstellerID == 0)
+                return 0;
+
+            int dauer = GetAbsetzungssperreJahre();
+
+            foreach (var sperre in GetAbsetzungssperren())
+            {
+                if (sperre.AntragstellerId != antragstellerID || sperre.OpferId != opferID)
+                    continue;
+
+                if (AktuellesJahr - sperre.Antragsjahr < dauer)
+                    return sperre.Antragsjahr + dauer;
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// Hält fest, dass hier und jetzt ein Antrag gestellt wurde, und räumt bei der Gelegenheit die
+        /// endgültig abgelaufenen Vermerke weg. Das Aufräumen hängt bewusst am Anlegen: Nur dann wächst
+        /// die Liste, und so braucht es keinen eigenen Aufruf im Rundenende, den ein späterer Pfad
+        /// vergessen könnte.
+        /// </summary>
+        private void MerkeAbsetzungsantrag(int antragstellerID, int opferID)
+        {
+            if (antragstellerID == 0)
+                return;
+
+            var sperren = GetAbsetzungssperren();
+
+            sperren.RemoveAll(s => AktuellesJahr - s.Antragsjahr >= MaxAbsetzungssperreJahre);
+
+            // Denselben Antragsteller/Opfer-Vermerk gibt es nur einmal; er wird fortgeschrieben.
+            sperren.RemoveAll(s => s.AntragstellerId == antragstellerID && s.OpferId == opferID);
+
+            sperren.Add(new Absetzungssperre
+            {
+                AntragstellerId = antragstellerID,
+                OpferId = opferID,
+                Antragsjahr = AktuellesJahr
+            });
+        }
+
+        #endregion
 
         public void SetAktuellesJahr(int j)
         {
@@ -628,6 +750,132 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             if (y != 0)
             {
                 GetGebietwithID(y, x).SetAmtXtoY(z, w);
+            }
+        }
+
+        /// <summary>Grundwachstum der Einwohnerzahl je Runde in Promille.</summary>
+        public const int GrundwachstumPromille = 10;
+
+        /// <summary>Zusätzliches Wachstum je Punkt Reichtum – Wohlstand zieht Menschen an.</summary>
+        public const int ReichtumBonusPromille = 2;
+
+        /// <summary>Wachstumsverlust je Punkt Kriminalität – Unsicherheit vertreibt Menschen.</summary>
+        public const int KriminalitaetMalusPromille = 2;
+
+        /// <summary>Zufällige Schwankung des Wachstums je Runde, plus/minus in Promille.</summary>
+        public const int ZufallPromille = 5;
+
+        /// <summary>
+        /// Untergrenze der Einwohnerzahl. Zwingend, weil multiplikatives Wachstum aus der Null nie
+        /// herauskäme – erst dadurch ist eine von Katastrophen verwüstete Stadt wieder erholbar.
+        /// </summary>
+        public const int MindestEinwohner = 250;
+
+        /// <summary>
+        /// Obergrenze der Einwohnerzahl. Bewusst eine globale Konstante statt einer Schranke relativ zum
+        /// Startwert der Stadt: Dieser wird nirgends gespeichert, und ein Feld dafür wäre ein neues
+        /// serialisiertes Feld mit Savegame-Folgen.
+        /// </summary>
+        public const int MaxEinwohner = 12000;
+
+        /// <summary>
+        /// Abgesetzte Stückzahl je Prozentpunkt Chance auf einen Reichtumspunkt. 100 bedeutet: Ein
+        /// Jahresabsatz von 2 400 Stück ergibt 24 Prozentpunkte.
+        /// </summary>
+        public const int HandelsvolumenJeReichtumsChance = 100;
+
+        /// <summary>Abzug auf die Chance je Punkt Kriminalität – Unsicherheit schreckt Kaufleute ab.</summary>
+        public const int KriminalitaetReichtumsMalus = 3;
+
+        /// <summary>Obergrenze der Jahreschance, damit auch ein Riesenmarkt nicht jedes Jahr zulegt.</summary>
+        public const int MaxReichtumsChance = 40;
+
+        /// <summary>
+        /// Lässt die Städte wachsen. Ohne dies kennt die Einwohnerzahl nur eine Richtung: Der
+        /// <c>KatastrophenManager</c> senkt sie, niemand hebt sie je an – über eine lange Partie
+        /// schrumpfen damit alle Märkte, und mit ihnen der Warenabsatz.
+        ///
+        /// Gerechnet wird in Promille, damit kein Gleitkomma in den Kern der Ökonomie gerät und
+        /// E2E-Läufe seed-reproduzierbar bleiben.
+        /// </summary>
+        public void EinwohnerWachstumAktRundenEnde()
+        {
+            for (int i = 1; i < SW.Statisch.GetMaxStadtID(); i++)
+            {
+                Stadt stadt = GetStadtwithID(i);
+
+                int wachstumPromille = GrundwachstumPromille
+                                     + stadt.GetReichtum() * ReichtumBonusPromille
+                                     - stadt.GetKriminalitaet() * KriminalitaetMalusPromille
+                                     + SW.Statisch.Rnd.Next(-ZufallPromille, ZufallPromille + 1);
+
+                int neu = stadt.GetEinwohner() + (stadt.GetEinwohner() * wachstumPromille) / 1000;
+
+                if (neu < MindestEinwohner)
+                    neu = MindestEinwohner;
+
+                if (neu > MaxEinwohner)
+                    neu = MaxEinwohner;
+
+                stadt.SetEinwohnerAufX(neu);
+            }
+        }
+
+        /// <summary>
+        /// Lässt den Reichtum einer Stadt mit ihrem Handel wachsen. Wie die Einwohnerzahl kannte auch
+        /// der Reichtum bisher nur eine Richtung: Der <c>KatastrophenManager</c> senkt ihn, angehoben
+        /// hat ihn nie jemand.
+        ///
+        /// Gewürfelt statt aufsummiert, weil <c>Reichtum</c> ein kleiner Ganzzahlwert ist (Obergrenze
+        /// <c>GetMaxReichtum()</c> = 14): Ein Bruchteil-Zähler für langsames Wachstum wäre ein neues
+        /// serialisiertes Feld und damit ein Savegame-Thema.
+        ///
+        /// **Muss vor <see cref="RohBedarfAktRundenEnde"/> laufen** – jenes bucht die Verkaufsmengen in
+        /// den Stadtvorrat und nullt sie danach. Umgekehrt gerufen misst diese Methode dauerhaft null.
+        /// </summary>
+        public void ReichtumWachstumAktRundenEnde()
+        {
+            for (int stadtId = 1; stadtId < SW.Statisch.GetMaxStadtID(); stadtId++)
+            {
+                Stadt stadt = GetStadtwithID(stadtId);
+
+                // Der Wurf steht bewusst am Anfang und wird IMMER gezogen, auch wenn er anschließend
+                // nichts bewirken kann. Ein nur bedingt gezogener Wurf (Kurzschlussauswertung) hängt
+                // vom Spielzustand ab und verschiebt damit den gesamten nachfolgenden Zufallsstrom –
+                // Läufe mit festem Startwert wären nicht mehr reproduzierbar. So verbraucht die
+                // Methode je Stadt und Runde genau eine Zufallszahl.
+                int wurf = SW.Statisch.Rnd.Next(0, 100);
+
+                if (stadt.GetReichtum() >= SW.Statisch.GetMaxReichtum())
+                    continue;
+
+                // Handelsvolumen der Stadt in diesem Jahr. Einkaeufe stehen negativ in derselben Zahl
+                // (KaufeRohstoff bucht -gekauft), deshalb der Boden bei 0.
+                int volumen = 0;
+
+                for (int spielerId = 1; spielerId <= GetAktivSpielerAnzahl(); spielerId++)
+                {
+                    HumSpieler spieler = GetHumWithID(spielerId);
+
+                    if (spieler == null)
+                        continue;
+
+                    for (int rohId = 1; rohId < SW.Statisch.GetMaxRohID(); rohId++)
+                        volumen += spieler.GetEinVerkaeufeInStadtXVonRohstoffIDY(stadtId, rohId);
+                }
+
+                if (volumen < 0)
+                    volumen = 0;
+
+                int chance = volumen / HandelsvolumenJeReichtumsChance
+                           - stadt.GetKriminalitaet() * KriminalitaetReichtumsMalus;
+
+                if (chance > MaxReichtumsChance)
+                    chance = MaxReichtumsChance;
+
+                // SetReichtumToX klemmt nicht von sich aus, die Obergrenze steht oben in der Schleife.
+                if (chance > 0 && wurf < chance)
+                    stadt.SetReichtumToX(stadt.GetReichtum() + 1);
             }
         }
 
@@ -1410,6 +1658,59 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
         }
         #endregion
 
+        #region GetMinSicherheitVerkaufenderKarawanenInLand
+        /// <summary>
+        /// Ermittelt die niedrigste Sicherheit unter allen Karawanen menschlicher Spieler, die in einem Land gerade aktiv verkaufen.
+        /// </summary>
+        /// <remarks>
+        /// Dient als Näherung für die Verwundbarkeit eines Landes gegenüber einem Karawanenüberfall, ohne dabei (wie
+        /// <see cref="GetUeberfallOpferInLand"/>) bereits ein konkretes Opfer auszuwürfeln. Ist irgendwo im Land eine
+        /// schwach geschützte Karawane unterwegs, bleibt das Land attraktiv für einen Überfall, unabhängig davon, wie
+        /// gut andere Karawanen dort geschützt sind.
+        /// </remarks>
+        /// <param name="landID">ID des Landes, in dem die Karawanen ermittelt werden sollen</param>
+        /// <returns>Die niedrigste gefundene Sicherheit in Prozent, oder 20 (niedrigste mögliche Stufe), falls keine verkaufende Karawane gefunden wurde</returns>
+        public int GetMinSicherheitVerkaufenderKarawanenInLand(int landID)
+        {
+            int minSicherheit = 20;
+            bool gefunden = false;
+            int stadtID;
+
+            for (int SpCounter = 1; SpCounter <= GetAktivSpielerAnzahl(); SpCounter++)  // Alle menschlichen Spieler durchgehen
+            {
+                for (int StCounter = 0; StCounter < GetLandWithID(landID).GetAnzahlStaedte(); StCounter++)  // Alle Städte in dem Land durchgehen
+                {
+                    stadtID = GetLandWithID(landID).GetStadtX(StCounter);
+
+                    for (int WsCounter = 1; WsCounter <= SW.Statisch.GetMaxWerkstaettenProStadt(); WsCounter++)  // Alle Werkstätten durchgehen
+                    {
+                        if (!GetHumWithID(SpCounter).GetSpielerHatInStadtXWerkstaettenY(WsCounter, stadtID).GetEnabled())  // WS vorhanden?
+                            continue;
+
+                        for (int ProdSlotCounter = 0; ProdSlotCounter < SW.Statisch.GetMaxProdSlots(); ProdSlotCounter++)  // Prüfen, ob ein Produktionsslot auf 'verkaufen' steht
+                        {
+                            Produktionsslot oProduktionsslot = GetHumWithID(SpCounter).GetProduktionsslot(stadtID, ProdSlotCounter);
+
+                            if ((oProduktionsslot.GetTaetigkeit() == (int)EnumProduktionsslotAktionsart.Verkaufen || oProduktionsslot.GetTaetigkeit() == (int)EnumProduktionsslotAktionsart.PermanentVerkaufen) &&
+                                (oProduktionsslot.GetVerkaufAnzahl() > 0))
+                            {
+                                int sicherheit = SW.Statisch.GetKarawane(GetHumWithID(SpCounter).GetKarawaneInStadtX(stadtID)).Sicherheit;
+
+                                if (!gefunden || sicherheit < minSicherheit)
+                                {
+                                    minSicherheit = sicherheit;
+                                    gefunden = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            return minSicherheit;
+        }
+        #endregion
+
         #region GetStufeVonAmtmitIDx
         public int GetStufeVonAmtmitIDx(int x)
         {
@@ -1705,8 +2006,8 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
 
         /// <summary>
         /// Anschwärzen aus dem Hinterzimmer (zweistufig): Der erste Klick wählt den Anzuschwärzenden X,
-        /// der zweite den Adressaten Y. Glaubt Y (nur KI, ab Beziehung 80) die Anschuldigung, sinkt
-        /// dessen Beziehung zu X; andernfalls berichtet Y dem X davon und die eigene Beziehung leidet.
+        /// der zweite den Adressaten Y. Reine UI-Zustandsführung; die Wirkung steckt in
+        /// <see cref="AnschwaerzenAusfuehren"/>.
         /// </summary>
         public void Anschwaerzen(int id)
         {
@@ -1725,38 +2026,72 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
                 return;
             }
 
-            int x = _anschwaerzID; // der Angeschwärzte
-            int y = id;            // der Adressat
+            string meldung = AnschwaerzenAusfuehren(GetAktiverSpieler(), _anschwaerzID, id);
 
+            if (meldung != null)
+                BelTextAnzeigen(meldung);
+
+            _anschwaerzID = 0;
+        }
+
+        /// <summary>
+        /// Kernlogik des Anschwärzens, UI-frei und mit dem Täter als Parameter (Issue: aggressive KI
+        /// nutzt dieselbe Logik wie der Mensch). Glaubt der Adressat Y (Beziehung zum Täter ≥ Schwelle),
+        /// verliert das Opfer X 30 Beziehungspunkte bei Y, Y verliert 10 bei sich selbst zum Täter.
+        /// Glaubt Y nicht und X ist eine KI, berichtet Y es X (X −50 Beziehung zum Täter, Y −20). Ist X
+        /// ein Mensch und Y glaubt nicht, bleibt es folgenlos (bestehende Asymmetrie, unverändert).
+        /// Beweise senken die Schwelle (nicht den Schaden): siehe Konzept Abschnitt 5.
+        /// </summary>
+        /// <returns>Die anzuzeigende Meldung, oder null, wenn nichts weiter passiert.</returns>
+        public string AnschwaerzenAusfuehren(int taeterId, int x, int y)
+        {
             if (x == y)
-            {
-                BelTextAnzeigen("Ihr könnt nicht jemanden bei sich selbst anschwärzen");
-                _anschwaerzID = 0;
-                return;
-            }
+                return "Ihr könnt nicht jemanden bei sich selbst anschwärzen.";
 
             if (GetGesetzX(22) != 0) // Wenn es verboten ist
-                GetAktHum().ErhoeheGesetzXUmEins(22);
+                GetSpWithID(taeterId).ErhoeheGesetzXUmEins(22);
 
-            GetAktHum().GetSpielerStatistik().HiAnschwaerzungen++;
+            if (taeterId < SW.Statisch.GetMinKIID())
+                GetHumWithID(taeterId).GetSpielerStatistik().HiAnschwaerzungen++;
 
-            bool glaubtAnschuldigung = GetKIwithID(y).GetBeziehungZuKIX(GetAktiverSpieler()) >= 80;
+            int beweispunkte;
+
+            if (taeterId < SW.Statisch.GetMinKIID())
+            {
+                beweispunkte = GetHumWithID(taeterId).GetAktiveSpionage(x).GetDelikte();
+            }
+            else
+            {
+                // Die Deliktpunkte der Menschen werden nur anlassbezogen neu berechnet (Kirchgang,
+                // KircheManager) und stehen zum Zugbeginn sonst auf einem alten Stand bzw. auf 0 – die
+                // Beweisgewichtung wäre auf dem KI-Pfad also wirkungslos. Der Aufruf schreibt
+                // ausschließlich die Deliktpunkte der menschlichen Spieler neu.
+                if (x < SW.Statisch.GetMinKIID())
+                    DeliktpunkteBerechnen();
+
+                beweispunkte = GetSpWithID(x).GetDeliktpunkte();
+            }
+
+            int schwelle = Math.Max(50, 80 - Math.Min(beweispunkte * 3, 30));
+
+            bool glaubtAnschuldigung = GetKIwithID(y).GetBeziehungZuKIX(taeterId) >= schwelle;
 
             if (glaubtAnschuldigung)
             {
                 GetKIwithID(y).ErhoeheBeziehungZuX(x, -30);
-                GetKIwithID(y).ErhoeheBeziehungZuX(GetAktiverSpieler(), -10);
-                BelTextAnzeigen(GetKIwithID(y).GetKompletterName() + " schenkt Euren Worten Glauben.");
-            }
-            else if (x >= SW.Statisch.GetMinKIID()) // Y glaubt nicht; nur wenn X eine KI ist, berichtet Y ihm davon.
-            {
-                GetKIwithID(x).ErhoeheBeziehungZuX(GetAktiverSpieler(), -50);
-                GetKIwithID(y).ErhoeheBeziehungZuX(GetAktiverSpieler(), -20);
-                BelTextAnzeigen(GetSpWithID(y).GetKompletterName() + " glaubt Euch kein Wort und berichtet " +
-                                GetSpWithID(x).GetKompletterName() + " von Euren Anschuldigungen.");
+                GetKIwithID(y).ErhoeheBeziehungZuX(taeterId, -10);
+                return GetKIwithID(y).GetKompletterName() + " schenkt Euren Worten Glauben.";
             }
 
-            _anschwaerzID = 0;
+            if (x >= SW.Statisch.GetMinKIID()) // Y glaubt nicht; nur wenn X eine KI ist, berichtet Y ihm davon.
+            {
+                GetKIwithID(x).ErhoeheBeziehungZuX(taeterId, -50);
+                GetKIwithID(y).ErhoeheBeziehungZuX(taeterId, -20);
+                return GetSpWithID(y).GetKompletterName() + " glaubt Euch kein Wort und berichtet " +
+                       GetSpWithID(x).GetKompletterName() + " von Euren Anschuldigungen.";
+            }
+
+            return null; // X ist Mensch und Y glaubt nicht: bleibt wie im Original folgenlos.
         }
         #endregion
 
@@ -2067,6 +2402,13 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
         #endregion
 
         #region RundenBestechungenAbwickeln
+        /// <summary>
+        /// Hoechster Beziehungsgewinn, den eine Bestechung bei einem Empfaenger in einem Jahr bewirken
+        /// kann. Begrenzt bewusst die Wirkung, nicht die Summe: Wer den Hof kaufen will, kann das
+        /// weiterhin - er braucht dafuer aber Jahre statt einer einzigen Zahlung.
+        /// </summary>
+        public const int MaxBeziehungsgewinnProJahr = 10;
+
         public void RundenBestechungenAbwickeln()
         {
             for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
@@ -2108,16 +2450,53 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
                                 produkt /= 2;
                             }
 
-                            int verbesserung = Convert.ToInt32(produkt / 10);
+                            // Der Jahresertrag ist gedeckelt: ohne Deckel kaufte eine einzige Zahlung
+                            // die Hoechstbeziehung (bei einer amtlosen KI reichten dafuer 1 000 Taler,
+                            // weil "produkt" dort ungeteilt bleibt). Kleine Bestechungen bleiben davon
+                            // unberuehrt, grosse wirken weiter - nur ueber mehrere Jahre verteilt.
+                            int verbesserung = Math.Min(MaxBeziehungsgewinnProJahr, Convert.ToInt32(produkt / 10));
 
                             GetKIwithID(j).ErhoeheBeziehungZuX(i, verbesserung);
                         }
 
-                        GetHumWithID(i).SetBestechungVonSpielerMitIDXAufY(i, 0);
+                        // Zurueckgesetzt wird der Eintrag des *Empfaengers*. Stand hier frueher "i"
+                        // (die eigene Spieler-ID), blieb die Bestechung stehen und wurde Jahr fuer Jahr
+                        // erneut ausgezahlt und verrechnet - eine Dauerrente aus dem Nichts.
+                        GetHumWithID(i).SetBestechungVonSpielerMitIDXAufY(j, 0);
                         GetSpWithID(j).ErhoeheTaler(summe);
                     }
                 }
             }
+        }
+        #endregion
+
+        #region KiAggressivitaet
+        /// <summary>
+        /// Die eingestellte Aggressivität der KI-Spieler in Prozent (1–100). Alte Spielstände, in denen
+        /// das Feld fehlt (Wert 0 oder kleiner), werden wie der Standardwert 50 % behandelt.
+        /// </summary>
+        public int GetKiAggressivitaetProzent()
+        {
+            int prozent = Spielstand.Einstellungen.KiAggressivitaetProzent;
+
+            return prozent <= 0 ? 50 : prozent;
+        }
+
+        /// <summary>
+        /// Interpoliert einen Wert stufenlos anhand der eingestellten KI-Aggressivität zwischen drei
+        /// Stützpunkten: <paramref name="beiNull"/> am unteren Ende (1 %), <paramref name="beiFuenfzig"/>
+        /// bei 50 % und <paramref name="beiHundert"/> bei 100 %. 0 % ist kein einstellbarer Wert – ein
+        /// gespeicherter Wert 0 gilt als „nicht gesetzt" und wird von <see cref="GetKiAggressivitaetProzent"/>
+        /// wie 50 % behandelt. Die Stützpunkte entsprechen den früheren Stufen Niedrig/Mittel/Hoch,
+        /// sodass 50 % das bisherige Verhalten reproduziert.
+        /// </summary>
+        public int InterpoliereNachAggressivitaet(int beiNull, int beiFuenfzig, int beiHundert)
+        {
+            int prozent = GetKiAggressivitaetProzent();
+
+            return prozent <= 50
+                ? beiNull + (beiFuenfzig - beiNull) * prozent / 50
+                : beiFuenfzig + (beiHundert - beiFuenfzig) * (prozent - 50) / 50;
         }
         #endregion
 
@@ -2190,25 +2569,16 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
 
                 int maxAbsetzSympathie = SW.Statisch.GetMaxAbsetzSympathie();
 
-                switch (SW.Dynamisch.Spielstand.Einstellungen.AggressivitaetKISpieler)
-                {
-                    case EnumSchwierigkeitsgrad.Niedrig:
-                        maxAbsetzSympathie -= 2;
-                        break;
-                    case EnumSchwierigkeitsgrad.Mittel:
-                        maxAbsetzSympathie += 10;
-                        break;
-                    case EnumSchwierigkeitsgrad.Hoch:
-                        maxAbsetzSympathie += 20;
-                        break;
-                }
+                maxAbsetzSympathie += InterpoliereNachAggressivitaet(-2, 10, 20);
 
                 for (int j = 1; j < u_len; j++)
                 {
                     if (GetKIwithID(i).GetBeziehungZuKIX(untergebene[j]) < maxAbsetzSympathie)
                     {
-                        // KI fordert Absetzung
-                        SetAmtsenthebungVonID(untergebene[j]);
+                        // KI fordert Absetzung. Die Beziehung erholt sich nicht von allein, die Bedingung
+                        // bliebe also jahrelang erfüllt – die Antragssperre in SetAmtsenthebungVonID
+                        // verhindert, dass daraus ein jährliches Verfahren gegen dasselbe Opfer wird.
+                        SetAmtsenthebungVonID(untergebene[j], i);
                     }
                 }
                 #endregion
@@ -2769,20 +3139,7 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             if (deliktpunkte <= 0)  // Man wird nie ohne Deliktpunkte von KI-Spielern angeklagt
                 return;
 
-            int faktor = 5;
-
-            switch (SW.Dynamisch.Spielstand.Einstellungen.AggressivitaetKISpieler)
-            {
-                case EnumSchwierigkeitsgrad.Niedrig:
-                    faktor = 2;
-                    break;
-                case EnumSchwierigkeitsgrad.Mittel:
-                    faktor = 5;
-                    break;
-                case EnumSchwierigkeitsgrad.Hoch:
-                    faktor = 12;
-                    break;
-            }
+            int faktor = InterpoliereNachAggressivitaet(2, 5, 12);
 
             int chanceAufAnklageInProzent = deliktpunkte * faktor;
 

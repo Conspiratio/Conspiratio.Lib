@@ -5,6 +5,7 @@ using System.Linq;
 using Conspiratio.Lib.Gameplay.Ereignisse;
 using Conspiratio.Lib.Gameplay.Hinterzimmer;
 using Conspiratio.Lib.Gameplay.Niederlassung;
+using Conspiratio.Lib.Gameplay.Privilegien.BauwerkStiften;
 using Conspiratio.Lib.Gameplay.Schreibstube;
 using Conspiratio.Lib.Gameplay.Spielwelt;
 using Conspiratio.Lib.Gameplay.Wohnsitz;
@@ -59,8 +60,37 @@ namespace Conspiratio.Lib.Gameplay.Personen
         /// <summary>Anzahl der bisher genommenen Fechtstunden – bestimmt den (steigenden) Preis der nächsten Stunde.</summary>
         public int FechtstundenGenommen { get; set; }
 
+        /// <summary>
+        /// Ob ein Faktor in Diensten steht (siehe <c>FaktorManager</c>). Ein fehlendes Feld kommt aus
+        /// einem alten Spielstand als <c>false</c> – also als „kein Faktor“, und das ist genau der
+        /// bisherige Zustand; ein Lazy-Init-Accessor wäre hier ohne Nutzen.
+        /// </summary>
+        public bool FaktorAngestellt { get; set; }
+
         /// <summary>Ob der Spieler in diesem Jahr bereits ein Duell geführt hat (max. eines pro Zug). Reset zu Zugbeginn.</summary>
         public bool DuellGefuehrtDiesesJahr { get; set; }
+
+        /// <summary>
+        /// Wie oft der Spieler in diesem Zug ein Kreditangebot abgelehnt hat. Reset zu Zugbeginn, analog
+        /// zu <see cref="DuellGefuehrtDiesesJahr"/>. Feldbasierte Serialisierung: Ein alter Spielstand
+        /// kennt das Feld nicht und liefert 0 – „in diesem Zug noch nichts abgelehnt", also genau richtig.
+        ///
+        /// Begrenzt zusammen mit <c>SchreibstubeManager.MaxKreditAbsagenProZug</c>, wie oft ein neues
+        /// Angebot erwürfelt werden darf, und verschlechtert nebenbei die Konditionen: Wer den
+        /// Geldverleiher warten lässt, bekommt nicht noch einmal denselben freundlichen Satz.
+        /// </summary>
+        public int KreditAbsagenDiesenZug { get; set; }
+
+        /// <summary>
+        /// Punkte permanenten Ansehens, die dieser Spieler in diesem Jahr bereits aus Bauwerk-Stiftungen
+        /// gewonnen hat (<see cref="Privilegien.BauwerkStiften.BauwerkStiftenManager.FuehreStiftungAus"/>) –
+        /// gedeckelt auf <see cref="Allgemein.AbrechnungsManager.AnsehenMaxProJahr"/> wie die beiden
+        /// anderen Ansehensquellen. Reset zu Zugbeginn, analog zu <see cref="DuellGefuehrtDiesesJahr"/>.
+        /// Feldbasierte Serialisierung: Ein alter Spielstand kennt das Feld nicht und liefert 0 – das ist
+        /// hier genau der richtige Default ("in diesem Jahr noch nichts gestiftet"), eine Lazy-Init wie
+        /// bei <see cref="GetAhnentafelListe"/> ist also nicht nötig.
+        /// </summary>
+        public int AnsehenAusStiftungenDiesesJahr { get; set; }
 
         /// <summary>
         /// Die Ahnentafel der Dynastie: je Generation das verstorbene Oberhaupt samt Ehepartner und Kindern,
@@ -70,12 +100,169 @@ namespace Conspiratio.Lib.Gameplay.Personen
         public List<Dynastiegeneration> Ahnentafel { get; set; }
 
         /// <summary>Liefert die Ahnentafel-Liste und legt sie bei Bedarf an (kompatibel mit alten Spielständen).</summary>
+        /// <summary>Obergrenze der Produktionsfertigkeit. 0 ist der Anfang, 100 die Vollendung.</summary>
+        public const int MaxProduktionsfertigkeit = 100;
+
+        /// <summary>
+        /// Die Produktionsfertigkeit je Ware, indiziert mit der Rohstoff-ID.
+        ///
+        /// Sie hebt in <c>Produktionsslot.GetProduktion</c> den <b>unteren</b> Rand der
+        /// Jahresschwankung: Der Meister hat weniger Fehlchargen, nicht bessere Glücksjahre. Weil die
+        /// Qualitätsangabe des Jahresbuchs aus derselben Schwankung abgeleitet wird, wandert sie
+        /// automatisch mit - jene Zahl zeigte bis dahin reinen Zufall an, ohne Ursache und ohne Wirkung.
+        ///
+        /// Alte Spielstände bringen <c>null</c> mit; der Zugriff läuft deshalb ausschließlich über
+        /// <see cref="GetProduktionsfertigkeitenSicher"/> und nie direkt auf das Feld. <b>Fertigkeit 0
+        /// ist exakt das bisherige Verhalten</b>, ein geladener Spielstand rechnet also unverändert
+        /// weiter.
+        ///
+        /// Siehe docs/produktionsfertigkeit-konzept.md im Godot-Repo.
+        /// </summary>
+        private int[] Produktionsfertigkeiten;
+
+        /// <summary>
+        /// Das Fertigkeitenfeld, bei Bedarf angelegt. Fängt auch ein zu kurzes Feld ab: Die Zahl der
+        /// Waren könnte in einer späteren Fassung wachsen, und ein Spielstand von heute brächte dann
+        /// ein Feld der alten Länge mit.
+        /// </summary>
+        public int[] GetProduktionsfertigkeitenSicher()
+        {
+            int laenge = SW.Statisch.GetMaxRohID();
+
+            if (Produktionsfertigkeiten == null)
+            {
+                Produktionsfertigkeiten = new int[laenge];
+            }
+            else if (Produktionsfertigkeiten.Length < laenge)
+            {
+                var gewachsen = new int[laenge];
+                Produktionsfertigkeiten.CopyTo(gewachsen, 0);
+                Produktionsfertigkeiten = gewachsen;
+            }
+
+            return Produktionsfertigkeiten;
+        }
+
+        /// <summary>Die Fertigkeit für diese Ware, 0 bis <see cref="MaxProduktionsfertigkeit"/>.</summary>
+        public int GetProduktionsfertigkeit(int rohstoffId)
+        {
+            var fertigkeiten = GetProduktionsfertigkeitenSicher();
+
+            return rohstoffId >= 0 && rohstoffId < fertigkeiten.Length ? fertigkeiten[rohstoffId] : 0;
+        }
+
+        /// <summary>Setzt die Fertigkeit und klemmt sie auf 0 bis <see cref="MaxProduktionsfertigkeit"/>.</summary>
+        public void SetProduktionsfertigkeit(int rohstoffId, int wert)
+        {
+            var fertigkeiten = GetProduktionsfertigkeitenSicher();
+
+            if (rohstoffId < 0 || rohstoffId >= fertigkeiten.Length)
+                return;
+
+            if (wert < 0)
+                wert = 0;
+            else if (wert > MaxProduktionsfertigkeit)
+                wert = MaxProduktionsfertigkeit;
+
+            fertigkeiten[rohstoffId] = wert;
+        }
+
+        /// <summary>Ändert die Fertigkeit um einen Betrag; die Klemmung besorgt der Setter.</summary>
+        public void ErhoeheProduktionsfertigkeit(int rohstoffId, int wert)
+        {
+            SetProduktionsfertigkeit(rohstoffId, GetProduktionsfertigkeit(rohstoffId) + wert);
+        }
+
+        /// <summary>
+        /// Wie viele Lehrstunden fuer diese Ware schon genommen wurden. Traegt die Preisstaffel des
+        /// Unterrichts - dasselbe Muster wie <see cref="FechtstundenGenommen"/>. Alte Spielstaende
+        /// bringen <c>null</c> mit, deshalb nur ueber den Accessor.
+        /// </summary>
+        private int[] Lehrstunden;
+
+        /// <summary>
+        /// Welche Schriften zu einer Ware schon gelesen wurden, als Bitmaske: 1 = Grundlagenbuch,
+        /// 2 = Meisterschrift. Beide gibt es je Ware nur einmal - ein zweites Exemplar lehrt nichts.
+        /// </summary>
+        private int[] Fertigkeitsschriften;
+
+        /// <summary>
+        /// Das Jahr, in dem diese Ware zuletzt produziert wurde. Grundlage des Verlernens: Wer eine
+        /// Ware jahrelang nicht mehr anfasst, kommt aus der Uebung. 0 heisst "noch nie produziert" und
+        /// laesst die Fertigkeit unangetastet - sonst verloere ein frisch erworbenes Buchwissen sofort
+        /// wieder an Wert.
+        /// </summary>
+        private int[] LetzteProduktion;
+
+        private int[] FeldSicher(ref int[] feld)
+        {
+            int laenge = SW.Statisch.GetMaxRohID();
+
+            if (feld == null)
+            {
+                feld = new int[laenge];
+            }
+            else if (feld.Length < laenge)
+            {
+                var gewachsen = new int[laenge];
+                feld.CopyTo(gewachsen, 0);
+                feld = gewachsen;
+            }
+
+            return feld;
+        }
+
+        /// <summary>Genommene Lehrstunden je Ware, bei Bedarf angelegt.</summary>
+        public int[] GetLehrstundenSicher() => FeldSicher(ref Lehrstunden);
+
+        /// <summary>Gelesene Schriften je Ware als Bitmaske, bei Bedarf angelegt.</summary>
+        public int[] GetFertigkeitsschriftenSicher() => FeldSicher(ref Fertigkeitsschriften);
+
+        /// <summary>Jahr der letzten Produktion je Ware, bei Bedarf angelegt.</summary>
+        public int[] GetLetzteProduktionSicher() => FeldSicher(ref LetzteProduktion);
+
         public List<Dynastiegeneration> GetAhnentafelListe()
         {
             if (Ahnentafel == null)
                 Ahnentafel = new List<Dynastiegeneration>();
 
             return Ahnentafel;
+        }
+
+        /// <summary>
+        /// Die Bauwerke, die dieser Spieler bereits gestiftet hat (<c>BauwerkStiftenManager</c>). Jedes
+        /// der vier Bauwerke lässt sich je Stadt nur einmal stiften, die Lebensobergrenze liegt damit
+        /// bei vier Bauwerken mal vierzehn Städten. Alte Spielstände starten mit null (leer) –
+        /// die Serialisierung ist feldbasiert und umgeht Konstruktoren, deshalb wird ausschließlich
+        /// über <see cref="GetGestifteteBauwerke"/> zugegriffen und nie direkt auf das Feld.
+        /// </summary>
+        public List<GestiftetesBauwerk> GestifteteBauwerke { get; set; }
+
+        /// <summary>Liefert die Liste der gestifteten Bauwerke und legt sie bei Bedarf an (kompatibel mit alten Spielständen).</summary>
+        public List<GestiftetesBauwerk> GetGestifteteBauwerke()
+        {
+            if (GestifteteBauwerke == null)
+                GestifteteBauwerke = new List<GestiftetesBauwerk>();
+
+            return GestifteteBauwerke;
+        }
+
+        /// <summary>Hat dieser Spieler das angegebene Bauwerk in der angegebenen Stadt bereits gestiftet?</summary>
+        public bool HatBauwerkGestiftet(int stadtId, int bauwerkIndex)
+        {
+            return GetGestifteteBauwerke().Any(b => b.StadtId == stadtId && b.BauwerkIndex == bauwerkIndex);
+        }
+
+        /// <summary>
+        /// Hält eine ausgeführte Stiftung fest. Ein bereits vermerktes Bauwerk wird nicht doppelt
+        /// eingetragen (wie bei <see cref="ErpressungAnlegen"/>), damit die Liste nicht wachsen kann.
+        /// </summary>
+        public void MerkeBauwerkStiftung(int stadtId, int bauwerkIndex)
+        {
+            if (HatBauwerkGestiftet(stadtId, bauwerkIndex))
+                return;
+
+            GetGestifteteBauwerke().Add(new GestiftetesBauwerk { StadtId = stadtId, BauwerkIndex = bauwerkIndex });
         }
 
         /// <summary>
@@ -164,6 +351,13 @@ namespace Conspiratio.Lib.Gameplay.Personen
         private int[] _karawaneInStadt = new int[SW.Statisch.GetMaxStadtID()];
         private bool _privilegKaufmannBenutzt;
         private List<string> _handelsNachrichten;
+
+        /// <summary>
+        /// Abweichung vom standesgemaessen Hofhaltungsaufwand: -1 sparsam, 0 standesgemaess,
+        /// +1 aufwendig. Bewusst als Abweichung gespeichert und nicht als Stufe: Serialisierung ist
+        /// feldbasiert, ein aelterer Spielstand liefert 0 - und 0 bedeutet so das bisherige Verhalten.
+        /// </summary>
+        private int _hofhaltungAbweichung;
 
         private SpielerStatistik _spielerStatistik;
         private Produktionsslot[,] _produktionsslotsInStadtX;
@@ -294,6 +488,31 @@ namespace Conspiratio.Lib.Gameplay.Personen
         }
         #endregion
 
+        #region ZaehleWerkstaetten
+        /// <summary>
+        /// Zahl der aktiven Werkstätten dieses Spielers über alle Städte. Grundlage der Kaufpreis-
+        /// staffelung in <c>HandelsManager.GetWerkstattKaufpreis</c>.
+        ///
+        /// Das Feld ist als <c>[stadtID, werkstattIndex]</c> mit 0-basiertem Werkstattindex angelegt –
+        /// anders als der öffentliche Zugriff, der 1-basiert zählt und die Parameter vertauscht.
+        /// </summary>
+        public int ZaehleWerkstaetten()
+        {
+            int anzahl = 0;
+
+            for (int stadtId = 1; stadtId < SW.Statisch.GetMaxStadtID(); stadtId++)
+            {
+                for (int i = 0; i < SW.Statisch.GetMaxWerkstaettenProStadt(); i++)
+                {
+                    if (_spielerHatInStadtXWerkstaettenY[stadtId, i].GetEnabled())
+                        anzahl++;
+                }
+            }
+
+            return anzahl;
+        }
+        #endregion
+
         #region Produktionsslot
         public Produktionsslot GetProduktionsslot(int stadtID, int nr0Oder1)
         {
@@ -319,6 +538,34 @@ namespace Conspiratio.Lib.Gameplay.Personen
         {
             _aktiveSabotagen[sabotageID].SetDauer(0);
             _aktiveSabotagen[sabotageID].SetKosten(0);
+        }
+        #endregion
+
+        #region GegnerischeSabotage
+        // Bewusst NICHT im Konstruktor initialisiert (anders als _aktiveSabotagen): das Feld muss bei
+        // alten Spielständen als null ankommen und erst bei Bedarf angelegt werden (Lazy-Init-
+        // Konvention, siehe CLAUDE.md „Savegame compatibility").
+        private AktiveSabotagen[] _gegnerischeSabotagen;
+
+        /// <summary>
+        /// Sabotage, die die KI <paramref name="taeterKiId"/> gegen diesen Menschen laufen hat —
+        /// Spiegelbild zu <see cref="GetAktiveSabotage"/>.
+        /// </summary>
+        public AktiveSabotagen GetGegnerischeSabotage(int taeterKiId)
+        {
+            if (_gegnerischeSabotagen == null)
+                _gegnerischeSabotagen = new AktiveSabotagen[SW.Statisch.GetMaxKIID()];
+
+            if (_gegnerischeSabotagen[taeterKiId] == null)
+                _gegnerischeSabotagen[taeterKiId] = new AktiveSabotagen(0, 0);
+
+            return _gegnerischeSabotagen[taeterKiId];
+        }
+
+        public void GegnerischeSabotageEntfernen(int taeterKiId)
+        {
+            GetGegnerischeSabotage(taeterKiId).SetDauer(0);
+            GetGegnerischeSabotage(taeterKiId).SetKosten(0);
         }
         #endregion
 
@@ -387,6 +634,16 @@ namespace Conspiratio.Lib.Gameplay.Personen
             _bestechungen[X] += Y;
         }
 
+        public int GetHofhaltungAbweichung()
+        {
+            return _hofhaltungAbweichung;
+        }
+
+        public void SetHofhaltungAbweichung(int wert)
+        {
+            _hofhaltungAbweichung = System.Math.Max(-1, System.Math.Min(1, wert));
+        }
+
         public int GetEinVerkaeufeInStadtXVonRohstoffIDY(int X, int Y)
         {
             return _rohstoffeEinVerkaeufeInStadt[X, Y];
@@ -415,7 +672,6 @@ namespace Conspiratio.Lib.Gameplay.Personen
         public override int GetGesamtVermoegen(int spielerID)
         {
             int gesamtVermoegen = 0;
-            double factorWertminderung = 0.7;  // Der Faktor stellt die Wertminderung einer Werkstatt dar (sofern sie verkauft werden würde)
 
             gesamtVermoegen += Taler;  // Bargeld
 
@@ -425,18 +681,25 @@ namespace Conspiratio.Lib.Gameplay.Personen
                 // Wohnsitze
                 gesamtVermoegen += _spielerHatHausVonStadtAnArraystelle[i].GetAktuellerWert();
 
-                // Werkstätten und Rohstoffe
-                for (int j = 1; j < SW.Statisch.GetMaxWerkstaettenProStadt(); j++)
+                // Werkstätten und Rohstoffe. _spielerHatInStadtXWerkstaettenY ist 0-basiert (Platz 1
+                // liegt auf Index 0) - die Schleife muss deshalb bei 0 beginnen, sonst fehlt Platz 1
+                // jeder Stadt komplett. GetSingleRohstoff() ist dagegen 1-basiert (wie bei
+                // ErmittleLagerplatzInStadt), daher hier j + 1.
+                for (int j = 0; j < SW.Statisch.GetMaxWerkstaettenProStadt(); j++)
                 {
                     // Werkstätten
                     if (_spielerHatInStadtXWerkstaettenY[i, j].GetEnabled() == true)
                     {
-                        gesamtVermoegen += Convert.ToInt32(SW.Dynamisch.GetRohstoffwithID(SW.Dynamisch.GetStadtwithID(i).GetRohstoffe()[j]).GetWSKaufpreis() * factorWertminderung);
+                        // Bewertung mit dem tatsächlichen Verkaufserlös (siehe Rohstoff.GetWSVerkaufspreis),
+                        // damit Vermögensbewertung und echter Verkauf (HandelsManager.GetWerkstattVerkaufspreis)
+                        // nicht auseinanderlaufen.
+                        gesamtVermoegen += SW.Dynamisch.GetRohstoffwithID(SW.Dynamisch.GetStadtwithID(i).GetSingleRohstoff(j + 1)).GetWSVerkaufspreis();
                     }
 
-                    // Rohstoffe
-                    int rohid = SW.Dynamisch.GetStadtwithID(i).GetRohstoffe()[j];
-                    gesamtVermoegen += SW.Dynamisch.GetStadtwithID(i).GetRohstoffPreisVonIDX(rohid) * _hatInStadtXMengeYRohstoffe[i, j];
+                    // Rohstoffe. _hatInStadtXMengeYRohstoffe ist über [stadtID, rohID] indiziert (wie
+                    // GetStadtRohstoffAnzahl/SetStadtRohstoffAnzahl) - nicht über den Werkstattplatz j.
+                    int rohid = SW.Dynamisch.GetStadtwithID(i).GetSingleRohstoff(j + 1);
+                    gesamtVermoegen += SW.Dynamisch.GetStadtwithID(i).GetRohstoffPreisVonIDX(rohid) * _hatInStadtXMengeYRohstoffe[i, rohid];
                 }
             }
 
@@ -786,8 +1049,11 @@ namespace Conspiratio.Lib.Gameplay.Personen
             int perm_ans = GetPermaAnsehen();
             int ans_plus = 0;
 
-            // Geldansehen
-            ans_plus += Convert.ToInt32(GetTaler() / SW.Statisch.GetAnsehenProTaler());
+            // Kein Geldansehen mehr: Der Kontostand ergab bei 2 500 Talern je Punkt Werte um 1 160,
+            // waehrend ein Amt 3 bis 12 und ein ganzer KI-Spieler 15 bis 60 erreicht. Geltung war damit
+            // gekauft statt verdient - und weil AnsehenAktualisieren nur auf HumSpieler existiert, war
+            // es ein Vorteil, den die KI nie hatte. Ansehen kommt jetzt aus Taten (PermaAnsehen), Amt
+            // und Wohnsitzen.
 
             // Amtansehen
             int amt_id = GetAmtID();
@@ -866,21 +1132,29 @@ namespace Conspiratio.Lib.Gameplay.Personen
         }
         #endregion
 
-        #region BesitztSpielerFertigesHaus
+        #region BesitztSpielerFertigesHausAbStufe
         /// <summary>
-        /// Gibt zurück, ob der aktuelle Spieler ein bestimmtes, fertiges Haus besitzt.
+        /// Gibt zurück, ob der Spieler irgendwo ein fertiges Haus <b>mindestens</b> dieser Stufe besitzt.
+        ///
+        /// Die <c>HausID</c> ist die Stufe: Kate 1, Hütte 2, Haus 3, Bürgerhaus 4, Landhaus 5, Villa 6,
+        /// Landsitz 7, Burg 8, Schloss 9 – mit durchweg steigendem Kaufpreis und Ansehensbonus.
+        ///
+        /// <b>Vorher wurde der Hausname exakt verglichen</b>, und das war ein Fehler: Die Titelleiter
+        /// verlangt aufsteigende Stufen (Landherr 5, Freiherr 6, Baron 7, Graf 8, Fürst und Herzog 9)
+        /// bei ebenso steigenden Talerschwellen, ist also eine Leiter und keine Sammlung. Mit dem
+        /// Namensvergleich machte der teurere Kauf den Spieler schlechter: Wer statt eines Landhauses
+        /// (10 000) ein Schloss (250 000) baute, verlor den Landherrn-Titel, den er sonst bekommen
+        /// hätte – ohne dass irgendetwas darauf hinwies.
         /// </summary>
-        /// <param name="hausname">Bezeichnung des gesuchten Hauses, z.B. Villa</param>
-        /// <returns>Besitzt der Spieler das fertige Haus (true) oder nicht (false)</returns>
-        public bool BesitztSpielerFertigesHaus(string hausname)
+        /// <param name="mindestHausId">Stufe des verlangten Hauses, z.B. 6 für die Villa.</param>
+        public bool BesitztSpielerFertigesHausAbStufe(int mindestHausId)
         {
             for (int i = 1; i < SW.Statisch.GetMaxStadtID(); i++)
             {
                 var hausInStadt = _spielerHatHausVonStadtAnArraystelle[i];
 
-                if (hausInStadt.GetHausID() > 0 &&  // Existiert ein Haus?
-                    hausInStadt.GetRestlicheBauzeit() == 0 &&  // Ist es fertig gebaut?
-                    SW.Statisch.GetHaus(hausInStadt.GetHausID()).Name == hausname)  // Entspricht es dem gesuchten Haus?
+                if (hausInStadt.GetHausID() >= mindestHausId &&  // Mindestens die verlangte Stufe?
+                    hausInStadt.GetRestlicheBauzeit() == 0)      // Und fertig gebaut?
                 {
                     return true;
                 }
