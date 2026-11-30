@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Fehlerbehebung Ämter: KI-Wähler stimmen unabhängig von der Bewerberreihenfolge für den höchsten Gesamtwert aus Beziehung, Ansehen und Religionssympathie. Bei Gleichstand erhält der erste dieser Bewerber die Stimme.
+
+**[EN]**
+- Office election fix: AI voters choose the candidate with the highest combined relationship, reputation, and religious affinity score regardless of candidate order. The first of the tied candidates gets the vote.
+
 ## 3.97.0
 
 _15.08.2026_
