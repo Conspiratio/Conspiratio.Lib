@@ -259,11 +259,12 @@ namespace Conspiratio.Lib.Allgemein
         /// <summary>
         /// Ermittelt, für welchen Kandidaten (Index in die Kandidatenliste) ein KI-Wähler stimmt:
         /// den "Sympathisanten" mit der höchsten Summe aus Beziehung, Ansehensbonus und Religionssympathie.
+        /// Bei gleicher Summe erhält der erste dieser Kandidaten die Stimme.
         /// </summary>
         [PublicAPI]
         public int ErmittleKiStimme(int waehlerId, IReadOnlyList<int> kandidatenIds)
         {
-            int best = 0;
+            int besterGesamtwert = int.MinValue;
             int stimme = 0;
 
             for (int kc = 0; kc < kandidatenIds.Count; kc++)
@@ -271,12 +272,11 @@ namespace Conspiratio.Lib.Allgemein
                 int bezieh = SW.Dynamisch.GetKIwithID(waehlerId).GetBeziehungZuKIX(kandidatenIds[kc]);
                 int ansehbon = SW.Dynamisch.GetSpWithID(kandidatenIds[kc]).GetAnsehen() / 10;
                 int relsympathie = SW.Dynamisch.GetRelSympathieVonXzuY(waehlerId, kandidatenIds[kc]);
-                int value = bezieh + ansehbon + relsympathie;
+                int gesamtwert = bezieh + ansehbon + relsympathie;
 
-                if (value > best)
+                if (gesamtwert > besterGesamtwert)
                 {
-                    // Übernahme des Originalverhaltens: der Vergleichswert (best) wird auf die reine Beziehung gesetzt
-                    best = bezieh;
+                    besterGesamtwert = gesamtwert;
                     stimme = kc;
                 }
             }
