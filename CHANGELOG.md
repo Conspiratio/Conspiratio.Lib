@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- „Vergifteter Wein“ bricht die Zugauswertung bei einem menschlichen Ziel nicht mehr ab. Der Auftrag kostet das Ziel nur Gesundheit; die Ausgänge für KI-Ziele bleiben unverändert (#49).
+
+**[EN]**
+- “Poisoned Wine” no longer crashes turn resolution when targeting a human player. The target only loses health; outcomes for AI targets are unchanged (#49).
+
 ## 3.97.0
 
 _15.08.2026_

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 
 using Conspiratio.Lib.Extensions;
+using Conspiratio.Lib.Gameplay.Personen;
 using Conspiratio.Lib.Gameplay.Spielwelt;
 
 using JetBrains.Annotations;
@@ -486,7 +487,7 @@ namespace Conspiratio.Lib.Allgemein
 
             spieler.SetVergiftetWeinVonKISpielerID(0);
 
-            var ziel = SW.Dynamisch.GetKIwithID(zielId);
+            var ziel = SW.Dynamisch.GetSpWithID(zielId);
 
             string andeutung = "Bei einem Fest mischt Ihr " + ziel.GetKompletterName() + " einen Tropfen Gift in " +
                                ziel.GetSeinenIhren() + " Trank. Einige Tage später erfahrt Ihr von Euren Informanten, dass " +
@@ -494,15 +495,11 @@ namespace Conspiratio.Lib.Allgemein
 
             int rand = SW.Statisch.Rnd.Next(0, SW.Statisch.GetVergifteterWeinChance());
 
-            // Menschliche Ziele leiden nur an ihrer Gesundheit.
-            if (zielId < SW.Statisch.GetMinKIID())
-                rand = 0;
-
             string ergebnis;
 
-            if (rand == 1)
+            if (rand == 1 && ziel is KISpieler kiZiel)
             {
-                ziel.SetStirbt(true);
+                kiZiel.SetStirbt(true);
                 ergebnis = "Bald wird " + ziel.GetName() + " " + ziel.GetSeinerIhrer() +
                            " Krankheit erliegen\nMöge die Wahrheit nie ans Licht kommen...";
             }
