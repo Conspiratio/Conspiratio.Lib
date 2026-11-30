@@ -176,12 +176,10 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
                 int randalt = SW.Statisch.Rnd.Next(20, 40);
                 KSpieler[i].SetAlter(randalt);
 
-                int religio = SW.Statisch.GetRelKathID();
-                if (SW.Statisch.Rnd.Next(SW.Statisch.GetRelMinID() + 1, SW.Statisch.GetRelMaxID()) == 0) //Gehört zu Religion 1 oder 2
-                {
-                    religio = SW.Statisch.GetRelEvanID();
-                }
-                KSpieler[i].SetReligion(religio);
+                int religion = SW.Statisch.Rnd.Next(0, 2) == 0
+                    ? SW.Statisch.GetRelEvanID()
+                    : SW.Statisch.GetRelKathID();
+                KSpieler[i].SetReligion(religion);
 
                 KSpieler[i].SetDeliktpunkte(Convert.ToInt32(KSpieler[i].GetBosheit() / 10));
             }
