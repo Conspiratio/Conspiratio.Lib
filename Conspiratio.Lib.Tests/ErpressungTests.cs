@@ -1,5 +1,10 @@
+using System.IO;
+using System.Threading.Tasks;
+
 using Conspiratio.Lib.Allgemein;
 using Conspiratio.Lib.Gameplay.Spielwelt;
+
+using Newtonsoft.Json.Linq;
 
 using Xunit;
 
@@ -15,6 +20,7 @@ namespace Conspiratio.Lib.Tests
         private const int AmtStadt = 7;    // Bürgermeister
         private const int AmtLand = 30;
         private const int AmtReich = 44;
+        private const int PrivUmsatzsteuer = 14;
 
         /// <summary>
         /// Konzept-Tabelle: 7 Beweispunkte, Ziel zwei Titelstufen über dem Erpresser, gleiche Religion.
@@ -178,6 +184,128 @@ namespace Conspiratio.Lib.Tests
             Assert.False(ergebnis.Erfolg);
             Assert.True(ergebnis.BeweiseBleiben);
             Assert.Equal(9, SW.Dynamisch.GetAktHum().GetAktiveSpionage(2).GetDelikte());
+        }
+
+        [Fact]
+        public async Task Erpressung_bleibt_beim_nachrueckenden_Opfer()
+        {
+            TestSpielwelt.Starte(menschen: 4, seed: 1);
+            var welt = SW.Dynamisch;
+            var opfer = welt.GetHumWithID(3);
+            var unbeteiligter = welt.GetHumWithID(4);
+            opfer.SetAmt(AmtStadt, 1);
+            unbeteiligter.SetAmt(AmtStadt, 2);
+
+            TestSpielwelt.GibBeweise(3, 9);
+            Assert.True(new ErpressungManager().FuehreErpressungDurch(3, true).Erfolg);
+
+            welt.SetAktiverSpieler(3);
+            welt.PrivilegienAktualisieren();
+            Assert.False(opfer.CheckPrivilegX(PrivUmsatzsteuer));
+
+            welt.SetAktiverSpieler(2);
+            Assert.False(await welt.AktivenSpielerEntfernen());
+
+            Assert.Same(opfer, welt.GetHumWithID(2));
+            Assert.Same(unbeteiligter, welt.GetHumWithID(3));
+            welt.PrivilegienAktualisieren();
+            Assert.False(opfer.CheckPrivilegX(PrivUmsatzsteuer));
+
+            welt.SetAktiverSpieler(3);
+            welt.PrivilegienAktualisieren();
+            Assert.True(unbeteiligter.CheckPrivilegX(PrivUmsatzsteuer));
+        }
+
+        [Theory]
+        [InlineData(3, false)]
+        [InlineData(4, false)]
+        [InlineData(3, true)]
+        [InlineData(4, true)]
+        public void Erpressung_endet_wenn_das_Opfer_ausscheidet(int opferId, bool ohneErben)
+        {
+            TestSpielwelt.Starte(menschen: 4, seed: 1);
+            var welt = SW.Dynamisch;
+            var erpresser = welt.GetAktHum();
+            var letzterSpieler = welt.GetHumWithID(4);
+            erpresser.ErpressungAnlegen(opferId, welt.GetAktuellesJahr() + 4);
+
+            welt.SetAktiverSpieler(opferId);
+            if (ohneErben)
+            {
+                welt.GetAktHum().SetErbeSpielerID(0);
+                welt.TestamentVollstrecken();
+            }
+            else
+            {
+                Assert.False(welt.EntferneAktivenSpielerAusDemSpiel());
+            }
+
+            if (opferId == 3)
+                Assert.Same(letzterSpieler, welt.GetHumWithID(3));
+
+            Assert.False(welt.WirdErpresst(opferId));
+            Assert.Empty(erpresser.GetErpressungen());
+        }
+
+        [Fact]
+        public void Ein_nachgerueckter_Erpresser_hat_nach_seinem_Ausscheiden_keine_Wirkung_mehr()
+        {
+            TestSpielwelt.Starte(menschen: 4, seed: 1);
+            var welt = SW.Dynamisch;
+            welt.GetHumWithID(4).ErpressungAnlegen(1, welt.GetAktuellesJahr() + 4);
+
+            welt.SetAktiverSpieler(2);
+            Assert.False(welt.EntferneAktivenSpielerAusDemSpiel());
+            Assert.Equal(3, welt.GetErpresserVon(1));
+
+            welt.SetAktiverSpieler(3);
+            Assert.False(welt.EntferneAktivenSpielerAusDemSpiel());
+            Assert.False(welt.WirdErpresst(1));
+        }
+
+        [Fact]
+        public void Nachruecken_erhaelt_Erpressungen_beim_Laden_und_Speichern()
+        {
+            TestSpielwelt.Starte(menschen: 4, seed: 1);
+            var welt = SW.Dynamisch;
+            var erpresser = welt.GetHumWithID(4);
+            int laufendBis = welt.GetAktuellesJahr() + 4;
+            int kiId = SW.Statisch.GetMinKIID();
+            erpresser.ErpressungAnlegen(1, laufendBis);
+            erpresser.ErpressungAnlegen(3, laufendBis + 1);
+            erpresser.ErpressungAnlegen(kiId, laufendBis + 2);
+
+            const string spielstandName = "Spielstand";
+            var verzeichnis = Directory.CreateTempSubdirectory("conspiratio-erpressung-");
+            string datei = Path.Combine(verzeichnis.FullName, spielstandName + ".json");
+            try
+            {
+                var speicher = new SpeicherManager(verzeichnis.FullName);
+                Assert.True(speicher.Speichern(spielstandName, out string fehler), fehler);
+
+                var json = JObject.Parse(File.ReadAllText(datei));
+                ((JObject)json["HSpieler"][3]).Remove("Erpressungen");
+                File.WriteAllText(datei, json.ToString(Newtonsoft.Json.Formatting.None));
+                Assert.True(speicher.Laden(spielstandName, out fehler), fehler);
+                Assert.Null(welt.GetHumWithID(3).Erpressungen);
+
+                welt.SetAktiverSpieler(2);
+                Assert.False(welt.EntferneAktivenSpielerAusDemSpiel());
+                Assert.True(speicher.Speichern(spielstandName, out fehler), fehler);
+                Assert.True(speicher.Laden(spielstandName, out fehler), fehler);
+
+                Assert.Empty(welt.GetHumWithID(2).GetErpressungen());
+                Assert.Equal(3, welt.GetErpresserVon(2));
+                Assert.Collection(welt.GetHumWithID(3).GetErpressungen(),
+                    e => Assert.Equal((1, laufendBis), (e.OpferId, e.LaufendBis)),
+                    e => Assert.Equal((2, laufendBis + 1), (e.OpferId, e.LaufendBis)),
+                    e => Assert.Equal((kiId, laufendBis + 2), (e.OpferId, e.LaufendBis)));
+            }
+            finally
+            {
+                File.Delete(datei);
+                verzeichnis.Delete();
+            }
         }
 
         [Fact]
