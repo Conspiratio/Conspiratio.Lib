@@ -1,5 +1,13 @@
 # Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Alte DAT-Spielstände werden nicht mehr automatisch geladen. Clients können eine vertrauenswürdige Datei nach ausdrücklicher Zustimmung einmalig importieren, sofern die Laufzeit das alte Format unterstützt. JSON-Spielstände werden weiterhin wie bisher geladen.
+
+**[EN]**
+- Legacy DAT saves are no longer loaded automatically. Clients can import a trusted file once after explicit user consent, if the runtime supports the legacy format. JSON saves continue to load as before.
+
 ## 3.97.0
 
 _15.08.2026_

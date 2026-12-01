@@ -15,9 +15,8 @@ namespace Conspiratio.Lib.Allgemein
 {
     /// <summary>
     /// Speichert und lädt Spielstände als offene, von Hand editierbare JSON-Dateien (*.json).
-    /// Alte Spielstände des WinForms-Clients (*.dat, BinaryFormatter) werden beim Laden
-    /// konvertiert, sofern die Runtime den BinaryFormatter noch unterstützt (unter .NET 9+
-    /// wurde er entfernt — dort alte Spielstände zuerst mit dem WinForms-Client laden und neu speichern).
+    /// Alte Spielstände des WinForms-Clients (*.dat) werden nur nach ausdrücklicher
+    /// Freigabe über <see cref="ImportiereVertrauenswuerdigenAltspielstand"/> geladen.
     /// </summary>
     public class SpeicherManager
     {
@@ -81,7 +80,8 @@ namespace Conspiratio.Lib.Allgemein
         }
 
         /// <summary>
-        /// Lädt den Spielstand mit dem angegebenen Namen und setzt ihn als aktuellen Spielstand.
+        /// Lädt den JSON-Spielstand mit dem angegebenen Namen und setzt ihn als aktuellen Spielstand.
+        /// Alte binäre Spielstände werden nicht automatisch geladen.
         /// </summary>
         [PublicAPI]
         public bool Laden(string name, out string fehler)
@@ -92,10 +92,40 @@ namespace Conspiratio.Lib.Allgemein
                 return LadeJson(name, out fehler);
 
             if (File.Exists(GetDatDateiname(name)))
-                return LadeAltesFormat(name, out fehler);
+            {
+                fehler = "Das Laden alter DAT-Spielstände ist standardmäßig deaktiviert. " +
+                         "Importiert die Datei ausdrücklich und nur, wenn Ihr ihrer Herkunft vertraut.";
+                return false;
+            }
 
             fehler = $"Es ist kein gültiger Spielstand mit diesem Namen vorhanden: {name}";
             return false;
+        }
+
+        /// <summary>
+        /// Importiert einmalig einen alten DAT-Spielstand und konvertiert ihn nach JSON.
+        /// </summary>
+        /// <remarks>
+        /// Nur nach ausdrücklicher Zustimmung des Benutzers und für eine vertrauenswürdige Datei
+        /// aufrufen: Der BinaryFormatter kann beim Laden beliebigen Code ausführen. Die Laufzeit
+        /// muss den BinaryFormatter bereits unterstützen. Vorhandene JSON-Spielstände werden nicht überschrieben.
+        /// </remarks>
+        [PublicAPI]
+        public bool ImportiereVertrauenswuerdigenAltspielstand(string name, out string fehler)
+        {
+            if (File.Exists(GetJsonDateiname(name)))
+            {
+                fehler = $"Für {name} gibt es bereits einen JSON-Spielstand. Dieser wird nicht überschrieben.";
+                return false;
+            }
+
+            if (!File.Exists(GetDatDateiname(name)))
+            {
+                fehler = $"Es ist kein alter DAT-Spielstand mit diesem Namen vorhanden: {name}";
+                return false;
+            }
+
+            return LadeAltesFormat(name, out fehler);
         }
 
         private bool LadeJson(string name, out string fehler)
@@ -124,6 +154,8 @@ namespace Conspiratio.Lib.Allgemein
         private bool LadeAltesFormat(string name, out string fehler)
         {
             fehler = "";
+            var vorherigerSpielstand = SW.Dynamisch.Spielstand;
+            bool importiert = false;
 
             try
             {
@@ -139,17 +171,17 @@ namespace Conspiratio.Lib.Allgemein
 
                 AlteObjekteNachLadenAnreichern();
 
-                // In das neue Format konvertieren und die alte Datei entfernen
-                if (Speichern(name, out fehler))
+                if (!Speichern(name, out fehler))
+                    return false;
+
+                importiert = true;
+                try
                 {
-                    try
-                    {
-                        File.Delete(GetDatDateiname(name));
-                    }
-                    catch
-                    {
-                        // Ein fehlgeschlagenes Aufräumen ist unkritisch
-                    }
+                    File.Delete(GetDatDateiname(name));
+                }
+                catch
+                {
+                    // Ein fehlgeschlagenes Aufräumen ist unkritisch
                 }
 
                 return true;
@@ -157,13 +189,18 @@ namespace Conspiratio.Lib.Allgemein
             catch (NotSupportedException)
             {
                 fehler = "Dieser Spielstand liegt im alten Format des WinForms-Clients vor und kann hier nicht geladen werden.\n" +
-                         "Ladet und speichert ihn einmal im WinForms-Client, um ihn in das neue Format zu übernehmen.";
+                         "Importiert ihn nur bei vertrauenswürdiger Herkunft in einem Client, der das alte Format unterstützt.";
                 return false;
             }
             catch (Exception ex)
             {
                 fehler = $"Der Spielstand konnte nicht geladen werden, er scheint beschädigt zu sein. Fehler: {ex.Message}";
                 return false;
+            }
+            finally
+            {
+                if (!importiert)
+                    SW.Dynamisch.Spielstand = vorherigerSpielstand;
             }
         }
 
