@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Formatters.Binary;
 
 using Conspiratio.Lib.Gameplay.Spielwelt;
 
@@ -15,9 +13,9 @@ namespace Conspiratio.Lib.Allgemein
 {
     /// <summary>
     /// Speichert und lädt Spielstände als offene, von Hand editierbare JSON-Dateien (*.json).
-    /// Alte Spielstände des WinForms-Clients (*.dat, BinaryFormatter) werden beim Laden
-    /// konvertiert, sofern die Runtime den BinaryFormatter noch unterstützt (unter .NET 9+
-    /// wurde er entfernt — dort alte Spielstände zuerst mit dem WinForms-Client laden und neu speichern).
+    /// Die binären Spielstände des WinForms-Clients (*.dat) werden bewusst nicht unterstützt: Ihr
+    /// Format (BinaryFormatter) kann beim Laden beliebigen Code ausführen. Beide Clients teilen sich
+    /// den Spielstandordner, *.dat-Dateien werden hier deshalb weder angezeigt noch gelöscht.
     /// </summary>
     public class SpeicherManager
     {
@@ -91,9 +89,6 @@ namespace Conspiratio.Lib.Allgemein
             if (File.Exists(GetJsonDateiname(name)))
                 return LadeJson(name, out fehler);
 
-            if (File.Exists(GetDatDateiname(name)))
-                return LadeAltesFormat(name, out fehler);
-
             fehler = $"Es ist kein gültiger Spielstand mit diesem Namen vorhanden: {name}";
             return false;
         }
@@ -118,57 +113,7 @@ namespace Conspiratio.Lib.Allgemein
         }
 
         /// <summary>
-        /// Lädt einen alten BinaryFormatter-Spielstand des WinForms-Clients und speichert ihn
-        /// direkt im neuen JSON-Format (funktioniert nur auf Runtimes mit BinaryFormatter).
-        /// </summary>
-        private bool LadeAltesFormat(string name, out string fehler)
-        {
-            fehler = "";
-
-            try
-            {
-#pragma warning disable SYSLIB0011
-                IFormatter formatter = new BinaryFormatter
-                {
-                    Binder = new SpielstandDeserializationBinder()
-                };
-
-                using (Stream stream = new FileStream(GetDatDateiname(name), FileMode.Open, FileAccess.Read, FileShare.Read))
-                    SW.Dynamisch.Spielstand = (Spielstand)formatter.Deserialize(stream);
-#pragma warning restore SYSLIB0011
-
-                AlteObjekteNachLadenAnreichern();
-
-                // In das neue Format konvertieren und die alte Datei entfernen
-                if (Speichern(name, out fehler))
-                {
-                    try
-                    {
-                        File.Delete(GetDatDateiname(name));
-                    }
-                    catch
-                    {
-                        // Ein fehlgeschlagenes Aufräumen ist unkritisch
-                    }
-                }
-
-                return true;
-            }
-            catch (NotSupportedException)
-            {
-                fehler = "Dieser Spielstand liegt im alten Format des WinForms-Clients vor und kann hier nicht geladen werden.\n" +
-                         "Ladet und speichert ihn einmal im WinForms-Client, um ihn in das neue Format zu übernehmen.";
-                return false;
-            }
-            catch (Exception ex)
-            {
-                fehler = $"Der Spielstand konnte nicht geladen werden, er scheint beschädigt zu sein. Fehler: {ex.Message}";
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Liefert alle vorhandenen Spielstände (neues und altes Format), der zuletzt gespeicherte zuerst.
+        /// Liefert alle vorhandenen Spielstände, der zuletzt gespeicherte zuerst.
         /// </summary>
         [PublicAPI]
         public List<SpielstandInfo> GetSpielstaende()
@@ -180,7 +125,7 @@ namespace Conspiratio.Lib.Allgemein
 
             var verzeichnis = new DirectoryInfo(_savegamePath);
 
-            foreach (var datei in verzeichnis.GetFiles("*.json").Concat(verzeichnis.GetFiles("*.dat")).OrderByDescending(f => f.LastWriteTime))
+            foreach (var datei in verzeichnis.GetFiles("*.json").OrderByDescending(f => f.LastWriteTime))
                 spielstaende.Add(new SpielstandInfo(Path.GetFileNameWithoutExtension(datei.Name), datei.LastWriteTime));
 
             return spielstaende;
@@ -192,7 +137,6 @@ namespace Conspiratio.Lib.Allgemein
             try
             {
                 File.Delete(GetJsonDateiname(name));
-                File.Delete(GetDatDateiname(name));
                 return true;
             }
             catch
@@ -204,11 +148,6 @@ namespace Conspiratio.Lib.Allgemein
         private string GetJsonDateiname(string name)
         {
             return Path.Combine(_savegamePath, name + ".json");
-        }
-
-        private string GetDatDateiname(string name)
-        {
-            return Path.Combine(_savegamePath, name + ".dat");
         }
 
         private static JsonSerializerSettings ErstelleJsonEinstellungen()

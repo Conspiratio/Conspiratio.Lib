@@ -1,22 +1,16 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Reflection;
-using System.Runtime.Serialization;
+﻿using System.Collections.Generic;
 
 namespace Conspiratio.Lib.Allgemein
 {
     /// <summary>
-    /// Klasse um bei der Deserialization über den BinaryFormatter das Binding der Types zur Assembly zu übersteuern.<br/>
-    /// Wird benötigt, da einiges Types (also Klassen, Enums usw.) aus der Conspiratio Assembly in die Conspiratio.Lib Assembly ausgelagert wurden, in den alten Spielständen
-    /// steht aber bei diesen Types noch die Conspiratio Assembly drin (der BinaryFormatter schreibt auch diese Info bei der Serialisierung).<br/><br/>
-    /// Für weiter Infos siehe https://docs.microsoft.com/en-us/dotnet/api/system.runtime.serialization.serializationbinder?redirectedfrom=MSDN&view=netframework-4.6.2
+    /// Ordnet frühere Typnamen den heutigen zu, für Klassen und Enums, die umbenannt oder in einen anderen
+    /// Namespace verschoben wurden. Spielstände führen Typnamen im Klartext – wer einen darin
+    /// vorkommenden Typ umbenennt, trägt hier den alten Namen nach, sonst lassen sie sich nicht mehr laden.
     /// </summary>
-    public sealed class SpielstandDeserializationBinder : SerializationBinder
+    internal static class SpielstandTypzuordnung
     {
-        // Key = alter Typename (vor der Auslagerung in die Conspiratio.Lib-Assembly), Value = aktueller Typename.
-        // Wird sowohl vom BinaryFormatter-Binder (diese Klasse) als auch vom JSON-Binder (SpielstandJsonTypBinder)
-        // genutzt, damit ältere Spielstände in beiden Formaten geladen werden können.
-        internal static readonly Dictionary<string, string> TypeMappings = new Dictionary<string, string>
+        /// <summary>Key = früherer Typname, Value = heutiger Typname.</summary>
+        internal static readonly Dictionary<string, string> Tabelle = new Dictionary<string, string>
         {
             { "Conspiratio.Rohstoff", "Conspiratio.Lib.Gameplay.Rohstoffe.Rohstoff" },
             { "Conspiratio.Enumeratoren+StuetzpunktArt", "Conspiratio.Lib.Gameplay.Kampf.EnumStuetzpunktArt" },
@@ -67,56 +61,5 @@ namespace Conspiratio.Lib.Allgemein
             { "Conspiratio.Kampf.ZollOffizier", "Conspiratio.Lib.Gameplay.Kampf.ZollOffizier" },
             { "Conspiratio.Kampf.ZollSoeldner", "Conspiratio.Lib.Gameplay.Kampf.ZollSoeldner" },
         };
-
-        private readonly Dictionary<string, string> typeMappings = TypeMappings;
-
-        public override Type BindToType(string assemblyName, string typeName)
-        {
-            // Der Zweck dieser Methode ist die Verhinderung einer SerializationException, weil Types, die ausgelagert wurden, nicht mehr an der alten Stelle gefunden werden.
-            // Es kommt dann bei der Deserialisierung zu einer Meldung wie: Auf das Objekt mit der ID 15 wurde verwiesen, aber es ist nicht vorhanden.
-
-            var typeToDeserialize = Type.GetType(typeName, false);  // Type anhand des Namens in der aktuellen Assembly suchen
-
-            if (typeToDeserialize == null)
-                typeToDeserialize = Type.GetType(Assembly.CreateQualifiedName("Conspiratio.Lib", typeName));  // Wenn der Type nicht gefunden wurde, dann suche in der Assembly "Conspiratio.Lib"
-
-            if (typeToDeserialize == null)
-            {
-                // Es hat sich der Namespace oder der Name des Types verändert, ermittle den neuen Namen
-                if (typeMappings.TryGetValue(typeName, out string newTypeName))
-                    typeName = newTypeName;
-
-                typeToDeserialize = Type.GetType(typeName, false);  // Type anhand des neuen Namens in der aktuellen Assembly suchen (wurde evtl. umbenannt oder in anderen Namespace verschoben)
-            }
-
-            if (typeToDeserialize == null)
-                typeToDeserialize = Type.GetType(Assembly.CreateQualifiedName("Conspiratio.Lib", typeName));  // Wenn der Type nicht gefunden wurde, dann suche in der Assembly "Conspiratio.Lib"
-
-            // Sonderbehandlung für Listen
-            if (typeToDeserialize == null && assemblyName.Contains("mscorlib") && typeName.Contains("System.Collections.Generic.List`1[["))  
-            {
-                string oldTypeName = typeName.Replace("System.Collections.Generic.List`1[[", "");
-                oldTypeName = oldTypeName.Substring(0, oldTypeName.IndexOf(","));
-
-                if (typeMappings.TryGetValue(oldTypeName, out string newTypeName))
-                {
-                    string typeNamePattern = "System.Collections.Generic.List`1[[{0}{1}]]";
-
-                    typeName = string.Format(typeNamePattern, newTypeName, "");
-                    typeToDeserialize = Type.GetType(typeName, false);  // Type anhand des neuen Namens in der aktuellen Assembly suchen (wurde evtl. umbenannt oder in anderen Namespace verschoben)
-
-                    if (typeToDeserialize == null)
-                    {
-                        typeName = string.Format(typeNamePattern, newTypeName, ", Conspiratio.Lib");
-                        typeToDeserialize = Type.GetType(typeName);  // Wenn der Type nicht gefunden wurde, dann suche in der Assembly "Conspiratio.Lib"
-                    }
-                }
-            }
-
-            if (typeToDeserialize == null)
-                throw new SerializationException($"Type '{typeName}'. Bitte melde dich mit diesem Spielstand im Forum oder unter mail@conspiratio.net");
-
-            return typeToDeserialize;
-        }
     }
 }

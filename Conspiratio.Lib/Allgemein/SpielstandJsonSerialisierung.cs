@@ -90,7 +90,7 @@ namespace Conspiratio.Lib.Allgemein
 
             // Sonst über die Tabelle den aktuellen Namen ermitteln (für tatsächlich umbenannte/verschobene
             // Typen aus sehr alten Spielständen, z. B. "Conspiratio.Spieler").
-            if (typ == null && SpielstandDeserializationBinder.TypeMappings.TryGetValue(typeName, out string neuerTypname))
+            if (typ == null && SpielstandTypzuordnung.Tabelle.TryGetValue(typeName, out string neuerTypname))
                 typ = assembly.GetType(neuerTypname, false);
 
             if (typ == null)
