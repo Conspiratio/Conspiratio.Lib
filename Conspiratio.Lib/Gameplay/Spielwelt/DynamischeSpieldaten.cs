@@ -1921,6 +1921,8 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             // Von allen Wahlen abmelden (der Spieler kann sich für mehrere Ämter beworben haben)
             SpielerAusAllenWahlenEntfernen(GetAktiverSpieler());
 
+            ErpressungsopferNachAusscheidenAktualisieren(GetAktiverSpieler());
+
             CreateSpielerX(GetAktiverSpieler(), 0, "", true, 0, 0);  // Aktuelles Spieler Objekt initialisieren (auf null setzen führt ansonsten z.B. in der Statistik zu Problemen beim Zugriff: NullReference Exception)
             SetAktivSpielerAnzahl(GetAktivSpielerAnzahl() - 1);
 
@@ -2297,7 +2299,7 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
         /// <summary>ID des Spielers, der das angegebene Opfer erpresst – oder 0, wenn es keinen gibt.</summary>
         public int GetErpresserVon(int opferId)
         {
-            for (int i = 1; i < SW.Statisch.GetMinKIID(); i++)
+            for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
             {
                 var mensch = GetHumWithID(i);
 
@@ -2306,6 +2308,26 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             }
 
             return 0;
+        }
+
+        private void ErpressungsopferNachAusscheidenAktualisieren(int ausgeschiedeneId)
+        {
+            // Vor dem Nachrücken entspricht jeder aktive Platz noch genau einer Person.
+            int letzteSpielerId = GetAktivSpielerAnzahl();
+            for (int id = 1; id <= letzteSpielerId; id++)
+            {
+                if (id == ausgeschiedeneId)
+                    continue;
+
+                var erpressungen = GetHumWithID(id).GetErpressungen();
+                erpressungen.RemoveAll(e => e.OpferId == ausgeschiedeneId);
+
+                foreach (var erpressung in erpressungen)
+                {
+                    if (erpressung.OpferId > ausgeschiedeneId && erpressung.OpferId <= letzteSpielerId)
+                        erpressung.OpferId--;
+                }
+            }
         }
         #endregion
 
@@ -3245,6 +3267,8 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
                     if (GetStuetzpunkte()[i].Besitzer == GetAktiverSpieler())
                         GetStuetzpunkte()[i].BesitzerStuetzpunktZufaelligSetzen();
                 }
+
+                ErpressungsopferNachAusscheidenAktualisieren(GetAktiverSpieler());
 
                 CreateSpielerX(GetAktiverSpieler(), 0, "", true, 0, 0);  // Aktuelles Spieler Objekt initialisieren (auf null setzen führt ansonsten z.B. in der Statistik zu Problemen beim Zugriff: NullReference Exception)
                 SetAktivSpielerAnzahl(GetAktivSpielerAnzahl() - 1);
