@@ -15,6 +15,11 @@ jobs:
   build:
  
     runs-on: windows-latest
+
+    # Sobald hier etwas steht, gilt nur noch das Aufgefuehrte - contents: write braucht das GitHub-Release.
+    permissions:
+      id-token: write   # OIDC-Token fuer das Trusted Publishing auf nuget.org
+      contents: write
  
     steps:
     - name: Checkout Code
@@ -31,7 +36,6 @@ jobs:
     - name: Setup NuGet
       uses: NuGet/setup-nuget@v2
       with:
-          nuget-api-key: ${{secrets.NUGET_API_KEY}}
           nuget-version: 'latest'
 
     - name: Restore NuGet Packages
@@ -55,8 +59,18 @@ jobs:
           Conspiratio.Lib\bin\Release\netstandard2.0\*
           Conspiratio.Lib\bin\Release\*.nupkg
 
+    # Trusted Publishing: Statt eines hinterlegten API-Keys (auf nuget.org hoechstens 30 Tage gueltig)
+    # tauscht dieser Schritt das OIDC-Token des Laufs gegen einen Key, der eine Stunde gilt - deshalb
+    # erst unmittelbar vor dem Push. Die Policy auf nuget.org nennt Repository und Dateinamen dieses
+    # Workflows: Wer main.yml umbenennt, muss sie dort nachziehen, sonst scheitert die Anmeldung.
+    - name: Log in to nuget.org
+      id: nuget-login
+      uses: NuGet/login@v1
+      with:
+        user: SirTobyB   # Profilname auf nuget.org, nicht die E-Mail-Adresse
+
     - name: Publish the package to nuget.org
-      run: nuget push Conspiratio.Lib\bin\Release\*.nupkg ${{secrets.NUGET_API_KEY}} -Source https://api.nuget.org/v3/index.json -SkipDuplicate
+      run: nuget push Conspiratio.Lib\bin\Release\*.nupkg ${{steps.nuget-login.outputs.NUGET_API_KEY}} -Source https://api.nuget.org/v3/index.json -SkipDuplicate
 
     - name: Get Version from csproj file
       id: get-version
