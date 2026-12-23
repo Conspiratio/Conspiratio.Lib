@@ -154,6 +154,14 @@ namespace Conspiratio.Lib.Gameplay.Niederlassung
             Schwankung = Math.Min(PlusMinus, Schwankung + bonus);
             int Produktion = Convert.ToInt32(vorlaeufigeProduktion) + Schwankung;
 
+            if (PlusMinus == 0)
+            {
+                if (Produktion > 0)
+                    qualitaetProzent = 50;
+
+                return Produktion;
+            }
+
             /* 
             Rechenweg Beispiel
             Plusminus: 10
