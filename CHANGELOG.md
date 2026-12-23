@@ -1,5 +1,17 @@
 ﻿# Changelog Conspiratio.Lib
 
+## 4.14.0
+
+_23.12.2026_
+
+**[DE]**
+- Sicherheit: Das binäre Spielstandformat des WinForms-Clients (`*.dat`) wird nicht mehr unterstützt. Der dafür nötige `BinaryFormatter` kann beim Laden einer manipulierten Datei beliebigen Code ausführen. Im Godot-Client ändert sich beim Laden nichts, dort ist er ohnehin abgeschaltet. `SpielstandDeserializationBinder` entfällt; JSON-Spielstände mit alten Typnamen laden weiterhin. Den Hinweis auf das Risiko gab Bernd Verst (#63).
+- `SpeicherManager.GetSpielstaende` listet `*.dat`-Dateien nicht mehr auf, die sich ohnehin nicht öffnen ließen. `Loeschen` entfernt nur noch die JSON-Datei: Beide Clients teilen sich den Ordner, bisher verschwand ein gleichnamiger Spielstand des WinForms-Clients mit.
+
+**[EN]**
+- Security: the WinForms client's binary save format (`*.dat`) is no longer supported. The `BinaryFormatter` it requires can execute arbitrary code when loading a manipulated file. Loading in the Godot client is unaffected, since it is disabled there anyway. `SpielstandDeserializationBinder` is gone; JSON saves with old type names still load. Bernd Verst pointed out the risk (#63).
+- `SpeicherManager.GetSpielstaende` no longer lists `*.dat` files, which could not be opened anyway. `Loeschen` now removes only the JSON file: both clients share the folder, and a WinForms save of the same name used to be deleted along with it.
+
 ## 4.13.0
 
 _23.12.2026_

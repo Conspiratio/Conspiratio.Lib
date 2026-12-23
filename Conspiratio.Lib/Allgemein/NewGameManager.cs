@@ -20,7 +20,7 @@ namespace Conspiratio.Lib.Allgemein
         {
             get
             {
-                string savegamePathWithFilename = Path.Combine(_savegamePath, "_1600.dat");
+                string savegamePathWithFilename = Path.Combine(_savegamePath, "_1600.json");
                 int savegamePathLength = savegamePathWithFilename.Length;
                 int maxlength = 256 - savegamePathLength;
 
