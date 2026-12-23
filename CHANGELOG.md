@@ -1,5 +1,25 @@
 ﻿# Changelog Conspiratio.Lib
 
+## 4.12.1
+
+_23.12.2026_
+
+**[DE]**
+- „Vergifteter Wein“ bricht die Zugauswertung bei einem menschlichen Ziel nicht mehr ab. Der Auftrag kostet das Ziel nur Gesundheit; die Ausgänge für KI-Ziele bleiben unverändert (#49, #54).
+- Jahresbuch: Stellt der Spieler dieselbe Ware auf zwei Produktionsplätzen her und einer davon hat keine Arbeiter, überschreibt der leere Platz die angezeigte Qualität nicht mehr mit „durchschnittlich“ (#55).
+- Rohstoffkäufe berücksichtigen vorgemerkte Käufe und Verkäufe aller Spieler. Am Jahresende wird je Stadt und Rohstoff nur der Saldo gebucht, unabhängig von der Spielerreihenfolge (#56).
+- Fehlerbehebung Sabotage: Auch Fehlversuche zählen als Vertragsjahr. Nach fünf Jahren endet der Auftrag, sodass für das sechste Jahr keine Gebühr mehr anfällt (#51, #57).
+- Stirbt ein KI-Ehepartner, endet die Ehe unabhängig vom Testament. Die Partnersuche ist wieder möglich; ein anderer eingesetzter Erbe bleibt eingetragen (#48, #59).
+- Erpressungen bleiben beim Nachrücken im Hotseat an das ursprüngliche Opfer gebunden. Scheidet das Opfer oder der Erpresser aus, endet die Erpressung (#50, #60).
+
+**[EN]**
+- “Poisoned Wine” no longer crashes turn resolution when targeting a human player. The target only loses health; outcomes for AI targets are unchanged (#49, #54).
+- Yearbook: if the player makes the same good on two production slots and one of them has no workers, the empty slot no longer overwrites the displayed quality with “average” (#55).
+- Resource purchases account for all players' pending purchases and sales. At year-end, only the net change per city and resource is applied, regardless of player order (#56).
+- Sabotage fix: failed attempts count toward the contract term. The order ends after five years, so there is no sixth-year fee (#51, #57).
+- When an AI spouse dies, the marriage ends regardless of the will. The surviving player can look for a new partner; a different designated heir stays in place (#48, #59).
+- In hot-seat games, blackmail stays with the original victim when player slots shift. If the victim or the blackmailer leaves the game, the blackmail ends (#50, #60).
+
 ## 4.12.0
 
 _30.11.2026_
