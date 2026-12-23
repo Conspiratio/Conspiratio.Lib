@@ -70,6 +70,24 @@ namespace Conspiratio.Lib.Tests
             Assert.NotEqual(mitStartwert, mitAnderemStartwert);
         }
 
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(42)]
+        [InlineData(1337)]
+        public void NeuesSpielHatKatholischeUndEvangelischeKiFiguren(int seed)
+        {
+            TestSpielwelt.Starte(seed: seed);
+
+            var religionen = new HashSet<int>();
+            for (int id = SW.Statisch.GetMinKIID(); id < SW.Statisch.GetMaxKIID(); id++)
+                religionen.Add(SW.Dynamisch.GetKIwithID(id).GetReligion());
+
+            Assert.Contains(SW.Statisch.GetRelKathID(), religionen);
+            Assert.Contains(SW.Statisch.GetRelEvanID(), religionen);
+        }
+
         private static List<int> ZieheZahlen(int anzahl)
             => Enumerable.Range(0, anzahl).Select(_ => SW.Statisch.Rnd.Next(1000)).ToList();
 
