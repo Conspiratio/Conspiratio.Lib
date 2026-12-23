@@ -38,6 +38,18 @@ namespace Conspiratio.Lib.Gameplay.Gebiete
         private int[] _rohstoffVorrat;
         private int[] _rohstoffPreis;
 
+        /// <summary>
+        /// Preisabschlag in Prozent je Jahresbedarf, der als Überhang im Stadtlager liegt.
+        /// Balancing-Startwert – siehe Spec „Handelsbalancing".
+        /// </summary>
+        public const int AbschlagJeBedarfsjahrProzent = 10;
+
+        /// <summary>
+        /// Obergrenze des Mengenabschlags. Sie ersetzt den früheren <c>preisMin</c>-Boden: Dieser lag
+        /// je nach Ware nur ~12 % unter dem Standardpreis und machte den Abschlag damit folgenlos.
+        /// </summary>
+        public const int MaxAbschlagProzent = 50;
+
         #endregion
 
         #region Konstruktor
@@ -105,15 +117,73 @@ namespace Conspiratio.Lib.Gameplay.Gebiete
 
         #region Getter und Setter
 
+        /// <summary>
+        /// Der Basispreis der Ware in dieser Stadt, ohne den Mengenabschlag aus
+        /// <see cref="GetRohstoffPreisVonIDX"/>.
+        ///
+        /// Aus dem Marktpreis lässt er sich nicht zurückrechnen: Der Abschlag teilt dort ganzzahlig ab,
+        /// sodass mehrere Basispreise auf denselben Marktpreis führen (Basispreis 10 und 11 ergeben bei
+        /// 10 % Abschlag beide 9). Wer beide Werte nebeneinander anzeigen will – etwa um dem Spieler den
+        /// Abschlag zu erklären – braucht deshalb diesen Zugriff statt einer Umkehrrechnung.
+        /// </summary>
+        public int GetRohstoffBasispreisVonIDX(int X)
+        {
+            return _rohstoffPreis[X];
+        }
+
+        /// <summary>
+        /// Der Marktpreis der Ware in dieser Stadt: Basispreis abzüglich eines Mengenabschlags, der sich
+        /// danach richtet, wie viele Jahre lokalen Bedarfs bereits als Überhang im Stadtlager liegen.
+        ///
+        /// Der Bezug auf <c>Einwohner / 10</c> (denselben Verbrauch, den
+        /// <c>DynamischeSpieldaten.RohBedarfAktRundenEnde</c> jährlich abzieht) lässt den Abschlag mit der
+        /// Stadtgröße skalieren: Ein großer Markt verkraftet mehr Absatz als ein kleiner.
+        ///
+        /// Bewusst **ohne** <c>preisMin</c>-Klemme – die begrenzt den Basispreis in den Settern. Als Boden
+        /// des Abschlags dient <see cref="MaxAbschlagProzent"/>.
+        /// </summary>
         public int GetRohstoffPreisVonIDX(int X)
         {
-            int temp = _rohstoffPreis[X];
-            temp -= Convert.ToInt32(_rohstoffVorrat[X] / 1000);
+            return (_rohstoffPreis[X] * (100 - GetAbschlagProzentVonIDX(X))) / 100;
+        }
 
-            if (temp < SW.Dynamisch.GetRohstoffwithID(X).GetPreisMin())
-                temp = SW.Dynamisch.GetRohstoffwithID(X).GetPreisMin();
+        /// <summary>
+        /// Was die Stadt in einem Jahr von einer Ware verbraucht: ein Zehntel ihrer Einwohner,
+        /// mindestens 1. Dieselbe Menge zieht <c>DynamischeSpieldaten.RohBedarfAktRundenEnde</c>
+        /// jährlich vom Vorrat ab, und an ihr bemisst sich der Mengenabschlag – ein großer Markt
+        /// verkraftet mehr Absatz als ein kleiner. Die 1 ist der Divisionsschutz.
+        /// </summary>
+        public int GetJahresbedarf()
+        {
+            return Math.Max(1, _einwohner / 10);
+        }
 
-            return temp;
+        /// <summary>
+        /// Der Mengenabschlag in Prozentpunkten, <b>ungekappt</b>. Er verrät damit zugleich, wie
+        /// viele Jahresbedarfe im Stadtlager liegen (einer je
+        /// <see cref="AbschlagJeBedarfsjahrProzent"/>) – am Deckel ginge diese Angabe verloren, und
+        /// genau sie ist der erklärende Teil: Ob dort fünf oder zwölf Jahresbedarfe liegen, macht
+        /// für den Preis keinen Unterschied mehr, für die Entscheidung des Spielers aber sehr wohl.
+        /// </summary>
+        public int GetRohAbschlagProzentVonIDX(int X)
+        {
+            return (_rohstoffVorrat[X] * AbschlagJeBedarfsjahrProzent) / GetJahresbedarf();
+        }
+
+        /// <summary>Der wirksame Abschlag: derselbe Wert, auf <see cref="MaxAbschlagProzent"/> gekappt.</summary>
+        public int GetAbschlagProzentVonIDX(int X)
+        {
+            return Math.Min(MaxAbschlagProzent, GetRohAbschlagProzentVonIDX(X));
+        }
+
+        /// <summary>
+        /// Der Vorrat, ab dem der Abschlag seinen Deckel erreicht – fünf Jahresbedarfe bei den
+        /// derzeitigen Konstanten. Jenseits davon drückt weitere Ware den Preis nicht mehr; das ist
+        /// die Schwelle, auf die der Faktor seine Prognose rechnet.
+        /// </summary>
+        public int GetVorratAmHoechstabschlag()
+        {
+            return GetJahresbedarf() * MaxAbschlagProzent / AbschlagJeBedarfsjahrProzent;
         }
 
         public void SetRohstoffPreisVonIDXToY(int X, int Y)

@@ -41,6 +41,15 @@ namespace Conspiratio.Lib.Gameplay.Justiz
         // Plädoyers (Issue #18): Das Anklageplädoyer stellt die Beweislast dar (nur Text), das
         // Verteidigungsplädoyer gewichtet das Ansehen des Angeklagten – hohes Ansehen zieht die Richter
         // etwas Richtung Freispruch (_plaedoyerBonus, negativ = weniger schuldig).
+        //
+        // Bemessungsgrundlage ist das *Standesansehen* (Spieler.GetStandesAnsehen), also Ansehen plus
+        // Titelbonus. Die beiden Schwellen sind an der Titelleiter kalibriert und nicht, wie hier
+        // frueher behauptet, am Kontostand: 80 liegt genau zwischen Baron (75) und Graf (100), 30
+        // genau zwischen Ritter (20) und Landherr (35). Adelstitel.BonusAnsehen wurde daraufhin
+        // aktiviert - Graf und darueber bekommen den vollen Plaedoyerbonus, Landherr bis Baron den
+        // halben, darunter keinen. Bewusst nur fuer die Beurteilung von Personen (hier und bei den
+        // Geschworenen des Schuldenprozesses), nicht fuer die Wahl: Titel haengen an Talerschwellen,
+        // dort wuerde der Bonus den Weg von Geld zu Einfluss wieder oeffnen.
         private const int AnsehenHoch = 80;
         private const int AnsehenMittel = 30;
         private const int PlaedoyerBonusHoch = -6;
@@ -123,8 +132,8 @@ namespace Conspiratio.Lib.Gameplay.Justiz
             _zeugenBonus = 0;
             WaehleZeugen();
 
-            // Verteidigungsplädoyer: hohes Ansehen des Angeklagten zieht die Richter Richtung Freispruch.
-            int ansehen = angeklagter.GetAnsehen();
+            // Verteidigungsplädoyer: hoher Stand des Angeklagten zieht die Richter Richtung Freispruch.
+            int ansehen = angeklagter.GetStandesAnsehen();
             _plaedoyerBonus = ansehen >= AnsehenHoch ? PlaedoyerBonusHoch : ansehen >= AnsehenMittel ? PlaedoyerBonusMittel : 0;
 
             _delikte = new int[SW.Statisch.GetMaxGesetze()];
@@ -402,6 +411,9 @@ namespace Conspiratio.Lib.Gameplay.Justiz
 
             _zeugenBonus = 0;
 
+            // Das Zitat des zuletzt vernommenen Zeugen, damit der naechste nicht woertlich dasselbe sagt.
+            string vorherigesZitat = null;
+
             for (int i = 0; i < _zeugen.Count; i++)
             {
                 var zeuge = SW.Dynamisch.GetKIwithID(_zeugen[i]);
@@ -429,44 +441,81 @@ namespace Conspiratio.Lib.Gameplay.Justiz
                 int staerke = ueberzeugend ? ZeugeUeberzeugend : ZeugeSchwach;
                 _zeugenBonus += fuerAngeklagten ? -staerke : staerke;   // für Angeklagten -> weniger schuldig
 
-                aussagen.Add(new ZeugenAussage(ZeugenText(zeuge.GetKompletterName(), fuerAngeklagten, ueberzeugend, maennlich)));
+                aussagen.Add(new ZeugenAussage(ZeugenText(zeuge.GetKompletterName(), fuerAngeklagten,
+                    ueberzeugend, maennlich, vorherigesZitat, out vorherigesZitat)));
             }
 
             return aussagen;
         }
 
         // Gesprochene Zeugen-Zitate für etwas Atmosphäre, je nach Richtung und Überzeugungskraft. Platzhalter
-        // {er}/{ihn}/{ihm} werden je nach Geschlecht des Angeklagten ersetzt (siehe FuellePronomen).
+        // {er}/{ihn}/{ihm}/{der_taeter} werden je nach Geschlecht des Angeklagten ersetzt (siehe FuellePronomen).
+        //
+        // Zwei Regeln für neue Zitate: Kein Satz darf mit einem Platzhalter beginnen, weil dieser
+        // kleingeschrieben ersetzt wird. Und ein Possessivpronomen auf den Angeklagten („sein"/„ihr")
+        // gibt es nicht – dafür fehlt ein Platzhalter, solche Wendungen also umschreiben.
+        //
+        // Je größer ein Topf, desto seltener wiederholt sich der Wortlaut: WaehleZitat verhindert nur die
+        // unmittelbare Wiederholung beim nächsten Zeugen, nicht die gefühlte Eintönigkeit über viele
+        // Verhandlungen hinweg.
         private static readonly string[] ZitateFuerUeberzeugend =
         {
             "Ich schwöre, dass {er} nicht {der_taeter} ist!",
             "Zur fraglichen Zeit war {er} nachweislich bei mir.",
             "Einen ehrbareren Menschen gibt es in der ganzen Stadt nicht!",
-            "Diese Anschuldigungen sind frei erfunden, das sage ich Euch!"
+            "Diese Anschuldigungen sind frei erfunden, das sage ich Euch!",
+            "Mein Wort darauf: Den ganzen Tag über war {er} in meiner Werkstatt!",
+            "Wer das behauptet, hat {ihn} nie kennengelernt!",
+            "Bei allen Heiligen, an {ihm} ist kein Falsch!",
+            "Mit meinem guten Namen stehe ich für {ihn} ein!",
+            "Die halbe Gasse kann bezeugen, dass {er} unschuldig ist!",
+            "Man will {ihm} hier etwas anhängen, so viel steht fest!",
+            "Nicht {der_taeter} sitzt hier vor Euch, sondern ein Opfer übler Nachrede!"
         };
 
         private static readonly string[] ZitateFuerSchwach =
         {
             "Ich… ich glaube kaum, dass {er} so etwas täte.",
             "Mir schien {er} stets rechtschaffen, doch wer weiß…",
-            "So recht vorstellen kann ich mir die Tat bei {ihm} nicht."
+            "So recht vorstellen kann ich mir die Tat bei {ihm} nicht.",
+            "Nun ja… gesehen habe ich nichts, das muss ich zugeben.",
+            "Böses habe ich von {ihm} eigentlich nie gehört.",
+            "Man sagt allerlei, doch beweisen kann es wohl keiner.",
+            "Ich möchte {ihm} ja nichts Schlechtes nachsagen…",
+            "Zuzutrauen wäre {ihm} das nicht, meine ich."
         };
 
         private static readonly string[] ZitateGegenUeberzeugend =
         {
             "Ich habe {ihn} genau gesehen!",
             "Mit eigenen Augen sah ich die Tat geschehen!",
-            "Ein reines Gewissen hat {er} gewiss nicht, das sieht man {ihm} an!"
+            "Ein reines Gewissen hat {er} gewiss nicht, das sieht man {ihm} an!",
+            "Ich schwöre es: Niemand anderes als {er} hat es getan!",
+            "Vor meinen Augen ist es geschehen, ich kann es beschwören!",
+            "Die Tat lastet auf {ihm}, daran gibt es nichts zu deuteln!",
+            "Zu oft schon sah ich {ihn} bei krummen Geschäften!",
+            "Ich sage aus, was ich sah – und ich sah {ihn}, mitten in der Tat!"
         };
 
         private static readonly string[] ZitateGegenSchwach =
         {
             "Ja, und mit einer schwarzen Katze habe ich {ihn} auch schon gesehen!",
             "Ganz geheuer war {er} mir noch nie…",
-            "Man munkelt so einiges über {ihn}."
+            "Man munkelt so einiges über {ihn}.",
+            "Ehrlich gesagt war {er} mir immer ein wenig unheimlich.",
+            "Ob {er} es war? Ich will nichts gesagt haben…",
+            "In der Schenke erzählt man sich sonderbare Dinge über {ihn}.",
+            "Die Nachbarn tuscheln, und wo Rauch ist, da ist auch Feuer…",
+            "Gegrüßt hat {er} mich nie – das sagt doch schon einiges."
         };
 
-        private static string ZeugenText(string name, bool fuerAngeklagten, bool ueberzeugend, bool maennlich)
+        /// <summary>
+        /// Baut die Aussage eines Zeugen. <paramref name="vorherigesZitat"/> ist das Zitat des zuvor
+        /// vernommenen Zeugen (beim ersten null); das gewaehlte Zitat kommt ueber
+        /// <paramref name="zitat"/> zurueck, damit der naechste Zeuge es wiederum meiden kann.
+        /// </summary>
+        private static string ZeugenText(string name, bool fuerAngeklagten, bool ueberzeugend, bool maennlich,
+                                         string vorherigesZitat, out string zitat)
         {
             string aussage;
             string[] zitate;
@@ -491,9 +540,30 @@ namespace Conspiratio.Lib.Gameplay.Justiz
                 zitate = ueberzeugend ? ZitateGegenUeberzeugend : ZitateGegenSchwach;
             }
 
-            string zitat = FuellePronomen(zitate[SW.Statisch.Rnd.Next(zitate.Length)], maennlich);
+            zitat = WaehleZitat(zitate, vorherigesZitat);
 
-            return name + "\n" + aussage + "\n„" + zitat + "“";
+            return name + "\n" + aussage + "\n„" + FuellePronomen(zitat, maennlich) + "“";
+        }
+
+        /// <summary>
+        /// Wuerfelt ein Zitat aus, das nicht dem des vorigen Zeugen entspricht. Beide Zeugen einer
+        /// Verhandlung stehen haeufig auf derselben Seite und in derselben Staerke, greifen also auf
+        /// denselben Topf von drei bis vier Zitaten zu - ohne diese Pruefung sagten sie mit rund einem
+        /// Drittel Wahrscheinlichkeit hintereinander woertlich dasselbe. Da bei gleicher Seite und
+        /// Staerke nur das Zitat variiert, genuegt es dieses zu entprellen: Die Aussage als ganze ist
+        /// damit nie zweimal hintereinander dieselbe.
+        ///
+        /// Bei einer Wiederholung wird ein Feld weitergerueckt statt neu gewuerfelt - das kommt ohne
+        /// Schleife aus, die im Extremfall auf einen anderen Wurf warten muesste.
+        /// </summary>
+        private static string WaehleZitat(string[] zitate, string vorherigesZitat)
+        {
+            int index = SW.Statisch.Rnd.Next(zitate.Length);
+
+            if (zitate.Length > 1 && zitate[index] == vorherigesZitat)
+                index = (index + 1) % zitate.Length;
+
+            return zitate[index];
         }
 
         private static string FuellePronomen(string zitat, bool maennlich)
@@ -530,15 +600,16 @@ namespace Conspiratio.Lib.Gameplay.Justiz
         }
 
         /// <summary>
-        /// Das Schlussplädoyer der Verteidigung. Der Ton richtet sich nach dem Ansehen des Angeklagten;
-        /// ein hohes Ansehen wurde beim Start der Verhandlung bereits als <c>_plaedoyerBonus</c> zugunsten
-        /// des Angeklagten verbucht (siehe StarteVerhandlung).
+        /// Das Schlussplädoyer der Verteidigung. Der Ton richtet sich nach dem Standesansehen des
+        /// Angeklagten; ein hoher Stand wurde beim Start der Verhandlung bereits als
+        /// <c>_plaedoyerBonus</c> zugunsten des Angeklagten verbucht (siehe StarteVerhandlung). Beide
+        /// Stellen lesen bewusst dieselbe Größe, damit der Text zum tatsächlich gewährten Bonus passt.
         /// </summary>
         public string GetVerteidigungsplaedoyer()
         {
             var angeklagter = SW.Dynamisch.GetSpWithID(_verhandlung.GetAngeklagterID());
             bool maennlich = angeklagter.GetMaennlich();
-            int ansehen = angeklagter.GetAnsehen();
+            int ansehen = angeklagter.GetStandesAnsehen();
 
             string meinMandant = maennlich ? "meines Mandanten" : "meiner Mandantin";
             string derMandant = maennlich ? "Mein Mandant" : "Meine Mandantin";
@@ -574,18 +645,7 @@ namespace Conspiratio.Lib.Gameplay.Justiz
             // BeweisGewicht gewichtet, damit echte Beweise im Schnitt zur Verurteilung führen.
             int faktor = (_summeVerbrechen + _beweise) * BeweisGewicht + _aussageUrteilsBonus + _zeugenBonus + _plaedoyerBonus;
 
-            switch (SW.Dynamisch.Spielstand.Einstellungen.AggressivitaetKISpieler)
-            {
-                case EnumSchwierigkeitsgrad.Niedrig:
-                    faktor -= 2;
-                    break;
-                case EnumSchwierigkeitsgrad.Mittel:
-                    faktor += 5;
-                    break;
-                case EnumSchwierigkeitsgrad.Hoch:
-                    faktor += 10;
-                    break;
-            }
+            faktor += SW.Dynamisch.InterpoliereNachAggressivitaet(-2, 5, 10);
 
             // Rnd.Next verlangt eine positive Obergrenze; bei nicht-positiver Sympathie neigt der Richter zu "schuldig".
             int obergrenze = Math.Max(1, sympathie);

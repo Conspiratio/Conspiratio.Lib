@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 
 using Conspiratio.Lib.Extensions;
+using Conspiratio.Lib.Gameplay.Personen;
 using Conspiratio.Lib.Gameplay.Spielwelt;
 
 using JetBrains.Annotations;
@@ -16,6 +17,29 @@ namespace Conspiratio.Lib.Allgemein
     public class ZugNachrichtenManager
     {
         private const int AnzahlGeschworene = 11;
+
+        /// <summary>
+        /// Jährlicher Zustandsverlust eines fertigen Wohnsitzes in Prozentpunkten (<see cref="AktualisiereAnwesen"/>),
+        /// unabhängig von Katastrophenschäden (<see cref="KatastrophenManager"/>) und unabhängig davon, ob der
+        /// Wohnsitz überhaupt genutzt wird. Das ist der Moneysink, der einen wohlhabenden Spieler erreicht, der
+        /// nicht mehr expandiert: Bei den aktuellen Kaufpreisen (Kate 1 000 bis Schloss 250 000 Taler) und dem
+        /// Wertverlustfaktor 0,5 des aktuellen Werts (<see cref="Conspiratio.Lib.Gameplay.Wohnsitz.SpHatHaus.GetAktuellerWert"/>)
+        /// macht das für ein Schloss rund 10 000 Taler Renovierungskosten im Jahr
+        /// (<see cref="AnwesenManager.GetRenovierungsPreis"/>, unreduziert durch den Sparplan-Faktor), für eine Kate
+        /// rund 40 Taler. Der Wert ist absichtlich als benannte Konstante ausgelagert, um ihn ohne Codesuche
+        /// nachjustieren zu können. <see cref="Conspiratio.Lib.Gameplay.Wohnsitz.SpHatHaus.ZustandInProzent"/> klemmt
+        /// selbst bei 0 (kein negativer Zustand) – ein völlig vernachlässigtes Anwesen verliert dadurch nicht
+        /// weiter an Wert, Ansehen oder Gesundheit, sondern verharrt bei 0 %, bis es renoviert wird.
+        /// </summary>
+        private const int AnwesenVerfallProzentProJahr = 8;
+
+        /// <summary>Anteil des Gesamtvermögens, den das Überschreiten der Vermögensgrenze kostet.</summary>
+        private const double StrafanteilVermoegen = 0.15;
+
+        /// <summary>
+        /// Ab welchem Anteil der Vermögensgrenze (in Prozent) gewarnt wird, statt zu strafen.
+        /// </summary>
+        private const int WarnschwelleProzent = 80;
 
         /// <summary>
         /// Prüft die Gesetzesverstöße des aktiven Spielers (Höchstzahl Anwesen, maximale Taler,
@@ -45,16 +69,34 @@ namespace Conspiratio.Lib.Allgemein
                 meldungen.Add("Ihr besitzt " + anzahlAnwesen + " Anwesen und habt damit die maximal erlaubte Anzahl\nan Anwesen überschritten. Ihr müsst daher " + geldabzug.ToStringGeld() + " Strafe zahlen");
             }
 
-            // #3 Maximale Taler
-            if (spieler.GetTaler() > SW.Dynamisch.GetGesetzX(3) * 100000)
+            // #3 Maximale Taler. Gemessen wird das *Gesamtvermögen*, nicht die Barschaft: bemessen wurde
+            // die Strafe schon immer daran, geprüft aber nur das Bargeld – wer sein Vermögen in Betrieben
+            // und Waren hielt, war von der einzigen vermögensproportionalen Bremse des Spiels ausgenommen.
+            int vermoegensgrenze = SW.Dynamisch.GetGesetzX(3) * 100000;
+            int vermoegen = spieler.GetGesamtVermoegen(SW.Dynamisch.GetAktiverSpieler());
+
+            if (vermoegen > vermoegensgrenze)
             {
                 spieler.ErhoeheGesetzXUmEins(3);
 
-                int geldabzug = Convert.ToInt32(spieler.GetGesamtVermoegen(SW.Dynamisch.GetAktiverSpieler()) * 0.15);
+                // Gepfändet wird aus der Barschaft, und nie mehr, als dort liegt: Strafe und
+                // Schuldenprozess laufen im Client im selben Zugbeginn ab (Kontor.ZeigeZugnachrichten),
+                // der Spieler kann zwischen beiden also nichts verkaufen. Ohne diese Klemme triebe ihn
+                // die Strafe allein vor die Gläubiger.
+                int geldabzug = Math.Min(Convert.ToInt32(vermoegen * StrafanteilVermoegen), Math.Max(0, spieler.GetTaler()));
 
-                string meldung = "Ihr besitzt " + spieler.GetTaler().ToStringGeld() + " und habt damit die maximale Anzahl an Taler überschritten.\n\nIhr müsst daher " + geldabzug.ToStringGeld() + " Strafe zahlen";
+                string meldung = "Euer Vermögen von " + vermoegen.ToStringGeld() + " übersteigt die gesetzlich erlaubten " +
+                                 vermoegensgrenze.ToStringGeld() + ".\n\nIhr müsst daher " + geldabzug.ToStringGeld() + " Strafe zahlen";
                 spieler.ErhoeheTaler(-geldabzug);
                 meldungen.Add(meldung);
+            }
+            else if (vermoegen > (long)vermoegensgrenze * WarnschwelleProzent / 100)
+            {
+                // Die Vorwarnung macht die Regel fair: Der Spieler sieht sie ein Jahr vorher und hat
+                // eine volle Runde Zeit, zu verkaufen oder das Geld anzulegen.
+                meldungen.Add("Euer Vermögen von " + vermoegen.ToStringGeld() + " nähert sich der gesetzlich erlaubten Höchstgrenze von " +
+                              vermoegensgrenze.ToStringGeld() + ".\n\nÜberschreitet Ihr sie, wird der Kämmerer " +
+                              Convert.ToInt32(StrafanteilVermoegen * 100) + " Prozent Eures Vermögens einziehen.");
             }
 
             // #42 Schlösserverbot
@@ -131,8 +173,10 @@ namespace Conspiratio.Lib.Allgemein
                 }
                 else if (haus.GetHausID() != 0 && haus.GetStadtID() != 0)  // Ist das Haus vorhanden?
                 {
-                    // Zustand verringern
-                    haus.ZustandInProzent -= 8;  // 8 % Abzug
+                    // Zustand verringern (Reihenfolge bewusst vor der Renovierung: eine in diesem Jahr
+                    // beauftragte Renovierung soll das Jahr bei exakt 100 % beenden, nicht bei 100 % minus
+                    // diesem Jahresverfall)
+                    haus.ZustandInProzent -= AnwesenVerfallProzentProJahr;
 
                     // Renovierung durchführen
                     if (haus.InDiesemJahrRenovieren)
@@ -190,7 +234,31 @@ namespace Conspiratio.Lib.Allgemein
             var spieler = SW.Dynamisch.GetAktHum();
 
             return spieler.GetTaler() <= -100 &&
-                   spieler.GetTaler() < SW.Statisch.GetMaxSchulden() - spieler.GetAnsehen() * 10;
+                   spieler.GetTaler() < ErmittleSchuldentoleranz(spieler) - spieler.GetAnsehen() * 10;
+        }
+
+        /// <summary>
+        /// Ab welchem Minus ein Spieler sich vor den Gläubigern verantworten muss – negativ, wie
+        /// <c>StatischeSpieldaten.GetMaxSchulden()</c>, das den Boden von −500 Talern stellt.
+        ///
+        /// <b>Warum das nicht die feste Zahl bleiben konnte.</b> Die −500 sind unabhängig davon, wie
+        /// groß der Betrieb ist, den sie beurteilen. Schon eine einzige Werkstatt kostet rund 5 000
+        /// Taler im Jahr: Ein einziges Verlustjahr brachte damit vor Gericht. Gemessen (Harness,
+        /// 1 Stadt, 1 Platz, 1 000 Starttaler): Der Betrieb rutscht im fünften Jahr erstmals ins Minus
+        /// und wäre sofort angeklagt worden, mit einem Schuldspruch als Beinahe-Gewissheit – die
+        /// Geschworenen rechnen die Schuldenhöhe unmittelbar in ihre Stimme ein. Der Schuldturm kostet
+        /// dann den Zug und damit das Einkommen, mit dem die Schuld zu tilgen wäre: ein Zustand, aus
+        /// dem heraus es kaum zurückgeht.
+        ///
+        /// Ein Jahresbetriebskostenblock als Toleranz heißt in Spielersprache: Ein schlechtes Jahr ist
+        /// ein Rückschlag, zwei sind ein Prozess. Der Boden von −500 bleibt für den, der gar nichts
+        /// produziert – sonst stünde ein Spieler ohne Betrieb ganz ohne Toleranz da.
+        /// </summary>
+        private static int ErmittleSchuldentoleranz(HumSpieler spieler)
+        {
+            int betriebskosten = AbrechnungsManager.BerechneJahresBetriebskosten(spieler);
+
+            return Math.Min(SW.Statisch.GetMaxSchulden(), -betriebskosten);
         }
 
         /// <summary>
@@ -217,9 +285,12 @@ namespace Conspiratio.Lib.Allgemein
                 geschworene[i] = kandidat;
             }
 
-            // Abstimmung durchführen
+            // Abstimmung durchführen. Die Geschworenen urteilen über eine Person, nicht über ein
+            // Konto - deshalb zählt hier wie vor Gericht das Standesansehen samt Titelbonus. Die
+            // Schuldentoleranz oben (MussSichVorGlaeubigernVerantworten) bleibt bewusst beim blanken
+            // Ansehen: Sie bemisst, wie tief jemand ins Minus darf, und beurteilt niemanden.
             int schulden = spieler.GetTaler();
-            int ansehen = spieler.GetAnsehen();
+            int ansehen = spieler.GetStandesAnsehen();
             int anzahlSchuldsprueche = 0;
 
             for (int i = 0; i < AnzahlGeschworene; i++)
@@ -435,6 +506,53 @@ namespace Conspiratio.Lib.Allgemein
 
                 if (spieler.GetAktiveSabotage(i).GetDauer() <= 0)
                     spieler.AktiveSabotageEntfernen(i);
+            }
+
+            return zeilen.Count > 0 ? string.Join("\n\n", zeilen) : null;
+        }
+
+        /// <summary>
+        /// Wickelt die Sabotagen ab, die KIs gegen den aktiven Menschen laufen haben — Spiegelbild zu
+        /// <see cref="ErmittleSabotageNachrichten"/>: dieselbe Chance-/Schadensformel, hier gemildert
+        /// durch die Verteidigungsprivilegien des Menschen statt der des KI-Ziels. Wie die Schwestermethode
+        /// muss auch diese während des Zugs des betroffenen Menschen aufgerufen werden – sie liest sein
+        /// Vermögen und seine Privilegien über <see cref="DynamischeSpieldaten.GetAktHum"/>.
+        /// </summary>
+        /// <returns>Die zusammengefasste Meldung oder null, wenn nichts sabotiert wurde.</returns>
+        [PublicAPI]
+        public string ErmittleGegnerischeSabotageNachrichten()
+        {
+            var spieler = SW.Dynamisch.GetAktHum();
+            var zeilen = new List<string>();
+
+            for (int i = SW.Statisch.GetMinKIID(); i < SW.Statisch.GetMaxKIID(); i++)
+            {
+                if (spieler.GetGegnerischeSabotage(i).GetDauer() <= 0)
+                    continue;
+
+                int chance = 2;
+
+                if (spieler.CheckPrivilegX(18))
+                    chance = 3;
+                if (spieler.CheckPrivilegX(19))
+                    chance = 4;
+
+                if (SW.Statisch.Rnd.Next(0, chance) != 1)
+                    continue;
+
+                int sabMaechtigkeit = SW.Statisch.Rnd.Next(1, 9);
+                int schaden = spieler.GetGesamtVermoegen(SW.Dynamisch.GetAktiverSpieler()) * sabMaechtigkeit / 100;
+
+                zeilen.Add("Es gelang " + SW.Dynamisch.GetSpWithID(i).GetKompletterName() +
+                           "s Saboteuren, Euren Besitztümern " + SabotageStaerkeText(sabMaechtigkeit) +
+                           " Schäden in Höhe von " + schaden + " anzurichten.");
+
+                spieler.ErhoeheTaler(-schaden);
+
+                spieler.GetGegnerischeSabotage(i).ReduziereDauerUmEins();
+
+                if (spieler.GetGegnerischeSabotage(i).GetDauer() <= 0)
+                    spieler.GegnerischeSabotageEntfernen(i);
             }
 
             return zeilen.Count > 0 ? string.Join("\n\n", zeilen) : null;
