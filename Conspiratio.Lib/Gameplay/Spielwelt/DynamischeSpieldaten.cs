@@ -181,12 +181,10 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
                 int randalt = SW.Statisch.Rnd.Next(20, 40);
                 KSpieler[i].SetAlter(randalt);
 
-                int religio = SW.Statisch.GetRelKathID();
-                if (SW.Statisch.Rnd.Next(SW.Statisch.GetRelMinID() + 1, SW.Statisch.GetRelMaxID()) == 0) //Gehört zu Religion 1 oder 2
-                {
-                    religio = SW.Statisch.GetRelEvanID();
-                }
-                KSpieler[i].SetReligion(religio);
+                int religion = SW.Statisch.Rnd.Next(0, 2) == 0
+                    ? SW.Statisch.GetRelEvanID()
+                    : SW.Statisch.GetRelKathID();
+                KSpieler[i].SetReligion(religion);
 
                 KSpieler[i].SetDeliktpunkte(Convert.ToInt32(KSpieler[i].GetBosheit() / 10));
             }
@@ -879,21 +877,34 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             }
         }
 
+        internal int GetVorgemerkteRohstoffAenderung(int stadtId, int rohstoffId)
+        {
+            int aenderung = 0;
+            for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
+                aenderung += GetHumWithID(i).GetEinVerkaeufeInStadtXVonRohstoffIDY(stadtId, rohstoffId);
+
+            return aenderung;
+        }
+
         public void RohBedarfAktRundenEnde()
         {
-            //Die von den menschlichen Spielern verkauften Rohstoffe
+            int aktiveSpieler = GetAktivSpielerAnzahl();
             for (int j = 1; j < SW.Statisch.GetMaxStadtID(); j++)
             {
+                var stadt = GetStadtwithID(j);
                 for (int k = 1; k < SW.Statisch.GetMaxRohID(); k++)
                 {
-                    for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
+                    int aenderung = 0;
+                    for (int i = 1; i <= aktiveSpieler; i++)
                     {
-                        int temp = GetHumWithID(i).GetEinVerkaeufeInStadtXVonRohstoffIDY(j, k);
-                        GetStadtwithID(j).ErhoeheRohstoffVorratWithIDXByY(k, temp);
-                        GetHumWithID(i).SetEinVerkaeufeInStadtXVonRohstoffIDYAufZ(j, k, 0);
+                        var spieler = GetHumWithID(i);
+                        aenderung += spieler.GetEinVerkaeufeInStadtXVonRohstoffIDY(j, k);
+                        spieler.SetEinVerkaeufeInStadtXVonRohstoffIDYAufZ(j, k, 0);
                     }
-                    //Und jene auch etwas verbrauchen
-                    GetStadtwithID(j).ErhoeheRohstoffVorratWithIDXByY(k, -GetStadtwithID(j).GetEinwohner() / 10);
+
+                    // Erst den Saldo buchen, damit die Untergrenze null nicht von der Spielerreihenfolge abhängt.
+                    stadt.ErhoeheRohstoffVorratWithIDXByY(k, aenderung);
+                    stadt.ErhoeheRohstoffVorratWithIDXByY(k, -stadt.GetEinwohner() / 10);
                 }
             }
         }
@@ -1829,47 +1840,45 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
         #region KIstirbt
         public void KIstirbt(int kiid)
         {
-            GetKIwithID(kiid).SetStirbt(false);
+            var ki = GetKIwithID(kiid);
+            ki.SetStirbt(false);
 
             // Falls der Tote ein Amt hatte
-            if (GetKIwithID(kiid).GetAmtID() != 0)
+            if (ki.GetAmtID() != 0)
                 AmtVonXfreigeben(kiid);  // Tote KI soll sein Amt verlieren
 
             // Und wieder jung sein
-            GetKIwithID(kiid).SetAlter(SW.Statisch.Rnd.Next(20, 30));
-            GetKIwithID(kiid).SetVerbleibendeJahre(SW.Statisch.Rnd.Next(10, 30));
+            ki.SetAlter(SW.Statisch.Rnd.Next(20, 30));
+            ki.SetVerbleibendeJahre(SW.Statisch.Rnd.Next(10, 30));
 
             // Die Delikte verfallen bis auf eins...
-            GetKIwithID(kiid).SetDeliktpunkte(1);
+            ki.SetDeliktpunkte(1);
 
-            // Und nicht mehr verheiratet sein falls der Tote verheiratet war
-            if (GetKIwithID(kiid).GetVerheiratet() != 0)
+            int partnerId = ki.GetVerheiratet();
+            if (partnerId >= SW.Statisch.GetMinKIID())
+                GetKIwithID(partnerId).SetVerheiratet(0);
+            ki.SetVerheiratet(0);
+
+            for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
             {
-                // Falls er mit einem Humspieler verheiratet war
-                if (GetKIwithID(kiid).GetVerheiratet() < SW.Statisch.GetMinKIID())
-                {
-                    for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
-                    {
-                        if (GetHumWithID(i).GetErbeSpielerID() == kiid)
-                        {
-                            BelTextAnzeigen("Euer geliebter Ehepartner ist dieses Jahr von uns gegangen!");
+                var spieler = GetHumWithID(i);
+                bool ehepartnerVerstorben = spieler.GetVerheiratet() == kiid;
+                bool erbeVerstorben = spieler.GetErbeSpielerID() == kiid;
 
-                            // Zur Zeit einfach Erzbistum als Erben setzen
-                            if (GetHumWithID(i).GetErbeSpielerID() == kiid)
-                            {
-                                GetHumWithID(i).SetErbeSpielerID(0);
-                                BelTextAnzeigen("Da Euer im Testament erwähnter Erbe verstorben ist,\nist aktuell das Erzbistum der Erbe Eures gesamten Vermögens!");
-                            }
-                            GetHumWithID(i).SetVerheiratet(0);
-                        }
-                    }
-                }
-                else
-                {
-                    GetKIwithID(GetKIwithID(kiid).GetVerheiratet()).SetVerheiratet(0);
-                }
+                if (ehepartnerVerstorben)
+                    spieler.SetVerheiratet(0);
+                if (erbeVerstorben)
+                    spieler.SetErbeSpielerID(0);
 
-                GetKIwithID(kiid).SetVerheiratet(0);
+                bool istAktiverSpieler = i == GetAktiverSpieler();
+                if (ehepartnerVerstorben)
+                    BelTextAnzeigen(istAktiverSpieler
+                        ? "Euer geliebter Ehepartner ist dieses Jahr von uns gegangen!"
+                        : $"Der Ehepartner von {spieler.GetName()} ist dieses Jahr verstorben.");
+                if (erbeVerstorben)
+                    BelTextAnzeigen(istAktiverSpieler
+                        ? "Da Euer im Testament erwähnter Erbe verstorben ist,\nist aktuell das Erzbistum der Erbe Eures gesamten Vermögens!"
+                        : $"Der eingesetzte Erbe von {spieler.GetName()} ist verstorben. Das Erbe fällt nun an das Erzbistum.");
             }
         }
         #endregion
@@ -1922,6 +1931,8 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
 
             // Von allen Wahlen abmelden (der Spieler kann sich für mehrere Ämter beworben haben)
             SpielerAusAllenWahlenEntfernen(GetAktiverSpieler());
+
+            ErpressungsopferNachAusscheidenAktualisieren(GetAktiverSpieler());
 
             CreateSpielerX(GetAktiverSpieler(), 0, "", true, 0, 0);  // Aktuelles Spieler Objekt initialisieren (auf null setzen führt ansonsten z.B. in der Statistik zu Problemen beim Zugriff: NullReference Exception)
             SetAktivSpielerAnzahl(GetAktivSpielerAnzahl() - 1);
@@ -2299,7 +2310,7 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
         /// <summary>ID des Spielers, der das angegebene Opfer erpresst – oder 0, wenn es keinen gibt.</summary>
         public int GetErpresserVon(int opferId)
         {
-            for (int i = 1; i < SW.Statisch.GetMinKIID(); i++)
+            for (int i = 1; i <= GetAktivSpielerAnzahl(); i++)
             {
                 var mensch = GetHumWithID(i);
 
@@ -2308,6 +2319,26 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
             }
 
             return 0;
+        }
+
+        private void ErpressungsopferNachAusscheidenAktualisieren(int ausgeschiedeneId)
+        {
+            // Vor dem Nachrücken entspricht jeder aktive Platz noch genau einer Person.
+            int letzteSpielerId = GetAktivSpielerAnzahl();
+            for (int id = 1; id <= letzteSpielerId; id++)
+            {
+                if (id == ausgeschiedeneId)
+                    continue;
+
+                var erpressungen = GetHumWithID(id).GetErpressungen();
+                erpressungen.RemoveAll(e => e.OpferId == ausgeschiedeneId);
+
+                foreach (var erpressung in erpressungen)
+                {
+                    if (erpressung.OpferId > ausgeschiedeneId && erpressung.OpferId <= letzteSpielerId)
+                        erpressung.OpferId--;
+                }
+            }
         }
         #endregion
 
@@ -3247,6 +3278,8 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
                     if (GetStuetzpunkte()[i].Besitzer == GetAktiverSpieler())
                         GetStuetzpunkte()[i].BesitzerStuetzpunktZufaelligSetzen();
                 }
+
+                ErpressungsopferNachAusscheidenAktualisieren(GetAktiverSpieler());
 
                 CreateSpielerX(GetAktiverSpieler(), 0, "", true, 0, 0);  // Aktuelles Spieler Objekt initialisieren (auf null setzen führt ansonsten z.B. in der Statistik zu Problemen beim Zugriff: NullReference Exception)
                 SetAktivSpielerAnzahl(GetAktivSpielerAnzahl() - 1);

@@ -1,6 +1,8 @@
 using System.Linq;
+using System.Threading.Tasks;
 
 using Conspiratio.Lib.Allgemein;
+using Conspiratio.Lib.Gameplay.Privilegien.Weltkarte;
 using Conspiratio.Lib.Gameplay.Spielwelt;
 
 using Xunit;
@@ -13,6 +15,7 @@ namespace Conspiratio.Lib.Tests
     public class PrivilegienTests
     {
         private const int AmtBuergermeister = 7;
+        private const int AmtKellermeister = 23;
         private const int PrivEinkommen = 5;          // passiv
         private const int PrivUntergebene = 6;        // passiv, zusätzlich an vorhandene Untergebene gebunden
         private const int PrivUmsatzsteuer = 14;      // aktiv (Bürgermeister)
@@ -160,6 +163,56 @@ namespace Conspiratio.Lib.Tests
             var eintraege = new PrivilegienManager().GetPrivilegien().Select(p => p.Id);
 
             Assert.Contains(PrivilegienManager.ErpressungPrivilegBasisId + zielId, eintraege);
+        }
+
+        [Fact]
+        public async Task Vergifteter_Wein_schadet_menschlichem_Ziel_nur_einmal()
+        {
+            TestSpielwelt.Starte(menschen: 2);
+            const int zielId = 2;
+            const int modusVergifteterWein = 12;
+            var auftraggeber = SW.Dynamisch.GetAktHum();
+            auftraggeber.SetAmt(AmtKellermeister, 1);
+            auftraggeber.SetTaler(10000);
+            var ziel = SW.Dynamisch.GetHumWithID(zielId);
+            ziel.SetAmt(AmtBuergermeister, 1);
+            ziel.SetGesundheit(80);
+            int verbleibendeJahre = ziel.GetVerbleibendeJahre();
+
+            await new KontrahentenManager().PersonWasMachen(zielId, modusVergifteterWein);
+
+            Assert.Equal(5000, auftraggeber.GetTaler());
+            Assert.Equal(80, ziel.GetGesundheit());
+
+            // Mit Startwert 1 wäre derselbe Wurf für ein KI-Ziel tödlich.
+            SW.Statisch.SetRnd(1);
+            var manager = new ZugNachrichtenManager();
+            Assert.Equal(2, manager.FuehreVergiftetenWeinDurch().Count);
+            Assert.Equal(70, ziel.GetGesundheit());
+            Assert.Equal(verbleibendeJahre, ziel.GetVerbleibendeJahre());
+
+            Assert.Null(manager.FuehreVergiftetenWeinDurch());
+            Assert.Equal(70, ziel.GetGesundheit());
+            Assert.Equal(5000, auftraggeber.GetTaler());
+        }
+
+        [Theory]
+        [InlineData(0, false, 70)]
+        [InlineData(1, true, 80)]
+        public void Vergifteter_Wein_gegen_KI_behaelt_beide_Ausgaenge(int seed, bool stirbt, int gesundheit)
+        {
+            TestSpielwelt.Starte();
+            int zielId = TestSpielwelt.SetzeKiGegner(0, AmtBuergermeister);
+            var ziel = SW.Dynamisch.GetKIwithID(zielId);
+            ziel.SetGesundheit(80);
+            SW.Dynamisch.GetAktHum().SetVergiftetWeinVonKISpielerID(zielId);
+            SW.Statisch.SetRnd(seed);
+
+            var meldungen = new ZugNachrichtenManager().FuehreVergiftetenWeinDurch();
+
+            Assert.Equal(2, meldungen.Count);
+            Assert.Equal(stirbt, ziel.GetStirbt());
+            Assert.Equal(gesundheit, ziel.GetGesundheit());
         }
     }
 }

@@ -1,5 +1,29 @@
 ﻿# Changelog Conspiratio.Lib
 
+## 4.13.0
+
+_23.12.2026_
+
+**[DE]**
+- KI-Wähler stimmen jetzt unabhängig von der Bewerberreihenfolge für den höchsten Gesamtwert aus Beziehung, Ansehen und Religionssympathie; bei Gleichstand erhält der erste dieser Bewerber die Stimme. Bewusste Abweichung vom WinForms-Original, das den Gesamtwert eines Bewerbers mit der reinen Beziehung des bisher besten verglich. Gemessen auf dem Adelsweg (100 Startwerte, 40 Jahre): Hohe Ämter sind schwerer zu halten, das mittlere Amtseinkommen am Ende sinkt von rund 14 800 auf 8 200 Taler im Jahr. Das Endvermögen ändert sich nur im Rahmen der Streuung (#52).
+- KI-Spielfiguren können beim Start eines neuen Spiels katholisch oder evangelisch sein. Bisher waren durch einen Fehler beim Auswürfeln alle katholisch. Bestehende Spielstände bleiben unverändert (#47, #53).
+- „Vergifteter Wein“ bricht die Zugauswertung bei einem menschlichen Ziel nicht mehr ab. Der Auftrag kostet das Ziel nur Gesundheit; die Ausgänge für KI-Ziele bleiben unverändert (#49, #54).
+- Jahresbuch: Stellt der Spieler dieselbe Ware auf zwei Produktionsplätzen her und einer davon hat keine Arbeiter, überschreibt der leere Platz die angezeigte Qualität nicht mehr mit „durchschnittlich“ (#55).
+- Rohstoffkäufe berücksichtigen vorgemerkte Käufe und Verkäufe aller Spieler. Am Jahresende wird je Stadt und Rohstoff nur der Saldo gebucht, unabhängig von der Spielerreihenfolge (#56).
+- Fehlerbehebung Sabotage: Auch Fehlversuche zählen als Vertragsjahr. Nach fünf Jahren endet der Auftrag, sodass für das sechste Jahr keine Gebühr mehr anfällt (#51, #57).
+- Stirbt ein KI-Ehepartner, endet die Ehe unabhängig vom Testament. Die Partnersuche ist wieder möglich; ein anderer eingesetzter Erbe bleibt eingetragen (#48, #59).
+- Erpressungen bleiben beim Nachrücken im Hotseat an das ursprüngliche Opfer gebunden. Scheidet das Opfer oder der Erpresser aus, endet die Erpressung (#50, #60).
+
+**[EN]**
+- AI voters now choose the candidate with the highest combined relationship, reputation and religious affinity regardless of candidate order; the first of tied candidates gets the vote. This deliberately departs from the WinForms original, which compared a candidate's total with the bare relationship of the best one so far. Measured on the noble path (100 seeds, 40 years): high offices are harder to hold, the average office income at the end falls from about 14,800 to 8,200 talers a year. Final wealth changes only within the noise (#52).
+- AI characters can now start a new game as either Catholic or Protestant. A faulty dice roll had made all of them Catholic. Existing saves are unchanged (#47, #53).
+- “Poisoned Wine” no longer crashes turn resolution when targeting a human player. The target only loses health; outcomes for AI targets are unchanged (#49, #54).
+- Yearbook: if the player makes the same good on two production slots and one of them has no workers, the empty slot no longer overwrites the displayed quality with “average” (#55).
+- Resource purchases account for all players' pending purchases and sales. At year-end, only the net change per city and resource is applied, regardless of player order (#56).
+- Sabotage fix: failed attempts count toward the contract term. The order ends after five years, so there is no sixth-year fee (#51, #57).
+- When an AI spouse dies, the marriage ends regardless of the will. The surviving player can look for a new partner; a different designated heir stays in place (#48, #59).
+- In hot-seat games, blackmail stays with the original victim when player slots shift. If the victim or the blackmailer leaves the game, the blackmail ends (#50, #60).
+
 ## 4.12.0
 
 _30.11.2026_

@@ -145,7 +145,10 @@ namespace Conspiratio.Lib.Tests
             int qualitaet = -1;
 
             Assert.Equal(0, slot.GetProduktion(Stadt, Korn, 0, ref qualitaet));
-            Assert.Equal(QualitaetOhneAusschlag, qualitaet);
+
+            // Unangetastet statt 50: Das Jahresbuch führt die Qualität je Ware, ein leerer Platz
+            // überschriebe sonst die eines zweiten, der dieselbe Ware tatsächlich hergestellt hat.
+            Assert.Equal(-1, qualitaet);
         }
 
         /// <summary>
