@@ -29,10 +29,13 @@ namespace Conspiratio.Lib.Tests
             var nachrichten = new ZugNachrichtenManager();
             var jahreskosten = new int[6];
             var restlaufzeiten = new int[6];
+            int unterhalt = 0;
 
             for (int jahr = 0; jahr < jahreskosten.Length; jahr++)
             {
-                jahreskosten[jahr] = abrechnung.ErstelleAbrechnungFuerAktivenSpieler().Saboteurekosten;
+                var ergebnis = abrechnung.ErstelleAbrechnungFuerAktivenSpieler();
+                jahreskosten[jahr] = ergebnis.Saboteurekosten;
+                unterhalt += ergebnis.Unterhalt;
                 bool erfolg = erfolgImLetztenJahr && jahr == 4;
                 int zielTaler = ziel.GetTaler();
                 // Ohne Schutzprivilegien würfelt Seed 1 einen Fehlschlag und Seed 0 einen Treffer.
@@ -48,7 +51,8 @@ namespace Conspiratio.Lib.Tests
             }
 
             Assert.Equal(new[] { 1000, 1000, 1000, 1000, 1000, 0 }, jahreskosten);
-            Assert.Equal(startTaler - 5000, spieler.GetTaler());
+            // Der Werkstattunterhalt fällt unabhängig von der Sabotage jedes Jahr an.
+            Assert.Equal(startTaler - 5000 - unterhalt, spieler.GetTaler());
             Assert.Equal(new[] { 4, 3, 2, 1, 0, 0 }, restlaufzeiten);
         }
 

@@ -207,8 +207,11 @@ namespace Conspiratio.Lib.Tests
             int ware = WareAusHauptproduktion();
             Spieler.SetProduktionsfertigkeit(ware, 50);
 
-            // Erstes Jahr: hergestellt, also vermerkt.
+            // Erstes Jahr: hergestellt, also vermerkt. Fester Startwert, weil in einem Jahr mit
+            // Produktion auch eine Meisterschrift (+15) oder ein Vortrag (+4) dazwischenkommen kann -
+            // ohne ihn fiel der Test in rund jedem siebten Lauf um. Seed 0 würfelt beides nicht.
             ProduziereWare(ware);
+            SW.Statisch.SetRnd(0);
             await Manager.FuehreJahresereignisseDurch();
 
             int startJahr = SW.Dynamisch.GetAktuellesJahr();
