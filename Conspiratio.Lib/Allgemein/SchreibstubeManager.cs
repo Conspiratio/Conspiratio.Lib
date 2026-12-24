@@ -55,7 +55,8 @@ namespace Conspiratio.Lib.Allgemein
         [PublicAPI]
         public bool HatFreienKreditplatz()
         {
-            return SW.Dynamisch.GetAktHum().GetEmptyKreditID() != SW.Statisch.GetMaxKredite();
+            // Ohne freien Platz liefert GetEmptyKreditID einen Wert jenseits der Obergrenze (5, nicht 4).
+            return SW.Dynamisch.GetAktHum().GetEmptyKreditID() < SW.Statisch.GetMaxKredite();
         }
 
         /// <summary>Wie viele Absagen bleiben dem Spieler in diesem Zug noch?</summary>

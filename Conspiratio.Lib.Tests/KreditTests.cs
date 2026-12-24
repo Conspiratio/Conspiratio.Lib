@@ -87,6 +87,33 @@ namespace Conspiratio.Lib.Tests
             Assert.Equal(vorher + 4_200, spieler.GetTaler());
         }
 
+        /// <summary>
+        /// Vier Kredite sind die Obergrenze. Bisher verglich <c>HatFreienKreditplatz</c> mit einem Wert,
+        /// den <c>GetEmptyKreditID</c> nie liefert: Der Geldleiher bot auch bei vollem Kreditbuch weiter
+        /// an, und die Annahme des fünften Kredits warf eine Ausnahme.
+        /// </summary>
+        [Fact]
+        public void Mit_vier_Krediten_ist_Schluss_bis_einer_getilgt_ist()
+        {
+            TestSpielwelt.Starte();
+            var spieler = SW.Dynamisch.GetAktHum();
+            var manager = new SchreibstubeManager();
+
+            for (int i = 0; i < SW.Statisch.GetMaxKredite(); i++)
+            {
+                Assert.True(manager.HatFreienKreditplatz());
+                manager.NimmKredit(Angebot(), 1_000);
+            }
+
+            Assert.False(manager.HatFreienKreditplatz());
+            Assert.False(manager.KannKreditNehmen());
+
+            spieler.SetTaler(5_000);
+            Assert.True(manager.TilgeKredit(2));
+
+            Assert.True(manager.HatFreienKreditplatz());
+        }
+
         [Fact]
         public void Nach_drei_Absagen_ist_der_Geldleiher_nicht_mehr_zu_sprechen()
         {

@@ -1,5 +1,15 @@
 ﻿# Changelog Conspiratio.Lib
 
+## 4.14.1
+
+_24.12.2026_
+
+**[DE]**
+- Fehlerbehebung Geldleiher: Mit vier laufenden Krediten ist jetzt wie im WinForms-Original Schluss. `HatFreienKreditplatz` verglich mit einem Wert, den `GetEmptyKreditID` nie liefert; der Geldleiher bot deshalb weiter Kredite an, und die Annahme des fünften brach mit einer Ausnahme ab.
+
+**[EN]**
+- Moneylender fix: four running loans are now the limit, as in the WinForms original. `HatFreienKreditplatz` compared against a value `GetEmptyKreditID` never returns, so the moneylender kept offering loans and accepting the fifth one threw an exception.
+
 ## 4.14.0
 
 _23.12.2026_
