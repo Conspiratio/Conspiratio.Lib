@@ -12,6 +12,10 @@ namespace Conspiratio.Lib.Gameplay.Hinterzimmer
     /// WinForms-Client). Verwaltung des Ablaufs als Zustandsmaschine: Gegner ermitteln, Einsatz festlegen,
     /// austeilen, der Spieler kauft Karten, der Gegner zieht bis 17 und die Runde wird ausgewertet
     /// (Taler und Beziehung zum Gegner). Die eigentliche Anzeige/Interaktion übernimmt der Client.
+    ///
+    /// Ein Ass zählt immer 11 Punkte. "1 oder 11" ist die Regel des Black Jack, nicht die von 17 und 4.
+    /// Zwei Asse als erste beide Karten sind stattdessen ein "Feuer": Sie zählen nicht als 22, sondern
+    /// gewinnen sofort den einfachen Einsatz - beim Spieler wie beim Gegner.
     /// </summary>
     public class Kartenspiel
     {
@@ -23,10 +27,13 @@ namespace Conspiratio.Lib.Gameplay.Hinterzimmer
 
         private static readonly int[] Kartenwerte = { 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10, 11 };
 
+        private const int Ass = 12;
+
         private int _gegnerId;
         private int _einsatz;
         private int _eigenePunkte;
         private int _gegnerPunkte;
+        private int _ersteGegnerKarte;
 
         public string GegnerName { get; private set; }
         public string GegnerErSie { get; private set; }
@@ -74,6 +81,7 @@ namespace Conspiratio.Lib.Gameplay.Hinterzimmer
             int eigeneKarte1 = ZieheKarte();
             int eigeneKarte2 = ZieheKarte();
 
+            _ersteGegnerKarte = gegnerKarte;
             _gegnerPunkte = Kartenwerte[gegnerKarte];
             _eigenePunkte = Kartenwerte[eigeneKarte1] + Kartenwerte[eigeneKarte2];
 
@@ -83,8 +91,24 @@ namespace Conspiratio.Lib.Gameplay.Hinterzimmer
                 GegnerPunkte = _gegnerPunkte,
                 EigeneKarte1Name = Kartennamen[eigeneKarte1],
                 EigeneKarte2Name = Kartennamen[eigeneKarte2],
-                EigenePunkte = _eigenePunkte
+                EigenePunkte = _eigenePunkte,
+                IstFeuer = eigeneKarte1 == Ass && eigeneKarte2 == Ass
             };
+        }
+
+        /// <summary>
+        /// Wertet das Feuer des Spielers aus (<see cref="KartenspielStart.IstFeuer"/>): Er gewinnt den
+        /// einfachen Einsatz, ohne dass noch Karten gezogen werden. Beendet die Runde.
+        /// </summary>
+        public string FeuerAuswerten()
+        {
+            AktSpieler.ErhoeheTaler(_einsatz);
+            Gegner.ErhoeheBeziehungZuX(SW.Dynamisch.GetAktiverSpieler(), 20);
+
+            string meldung = "Feuer! Zwei Asse auf der ersten Hand schlagen jedes andere Blatt. Jubelnd streicht Ihr Euren Gewinn in Höhe von " + _einsatz.ToStringGeld() + " ein.";
+
+            RundeBeenden();
+            return meldung;
         }
 
         /// <summary>Der Spieler zieht eine weitere Karte. Liefert die Karte, den neuen Punktestand und den Status.</summary>
@@ -130,6 +154,20 @@ namespace Conspiratio.Lib.Gameplay.Hinterzimmer
             {
                 int karte = ZieheKarte();
                 _gegnerPunkte += Kartenwerte[karte];
+
+                // Zwei Asse als erste beide Karten: Feuer, die Runde ist sofort entschieden.
+                if (auswertung.GegnerZuege.Count == 0 && _ersteGegnerKarte == Ass && karte == Ass)
+                {
+                    AktSpieler.ErhoeheTaler(-_einsatz);
+                    Gegner.ErhoeheBeziehungZuX(aktiverSpieler, 50);
+                    auswertung.GegnerZuege.Add(GegnerName + " kauft noch " + Kartennamen[karte] + " und besitzt damit zwei Asse.");
+                    auswertung.TalerDelta = -_einsatz;
+                    auswertung.Ergebnis = "Feuer! Zwei Asse auf der ersten Hand schlagen jedes andere Blatt. Ihr verliert Euren Einsatz in Höhe von " + _einsatz.ToStringGeld() + ".";
+
+                    RundeBeenden();
+                    return auswertung;
+                }
+
                 auswertung.GegnerZuege.Add(GegnerName + " kauft noch " + Kartennamen[karte] + " und besitzt damit " + _gegnerPunkte + " Punkte.");
             }
 
@@ -197,6 +235,12 @@ namespace Conspiratio.Lib.Gameplay.Hinterzimmer
         public string EigeneKarte1Name { get; set; }
         public string EigeneKarte2Name { get; set; }
         public int EigenePunkte { get; set; }
+
+        /// <summary>
+        /// Der Spieler hält zwei Asse. Dann keine weitere Karte anbieten, sondern gleich
+        /// <see cref="Kartenspiel.FeuerAuswerten"/> aufrufen.
+        /// </summary>
+        public bool IstFeuer { get; set; }
     }
 
     /// <summary>Der Status nach dem Ziehen einer Karte durch den Spieler.</summary>

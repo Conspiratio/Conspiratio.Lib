@@ -71,6 +71,62 @@ namespace Conspiratio.Lib.Tests
             Assert.Equal(restbestand, stadt.GetRohstoffIDXVorrat(Holz));
         }
 
+        /// <summary>
+        /// Passt nur ein Teil ins Lager, wird genau dieser Teil gekauft und bezahlt. Vorher wanderte er
+        /// bei vorhandenem Altbestand ins Lager, während der Kauf als gescheitert galt - die Ware war
+        /// umsonst.
+        /// </summary>
+        [Fact]
+        public void Teilkauf_bei_knappem_Lager_wird_bezahlt()
+        {
+            StarteHolzhandel(menschen: 1, stadtbestand: 500);
+            var handel = new HandelsManager();
+            var spieler = SW.Dynamisch.GetAktHum();
+            spieler.SetTaler(100_000);
+            spieler.SetStadtRohstoffAnzahl(Dragonrock, Holz, 950);
+            int preis = SW.Dynamisch.GetStadtwithID(Dragonrock).GetRohstoffPreisVonIDX(Holz)
+                + SW.Statisch.GetEinkaufspreisZuschlag();
+
+            Assert.Equal(50, handel.KaufeRohstoff(Dragonrock, Holz, 200, out string fehler));
+
+            Assert.Contains("50", fehler);
+            Assert.Equal(1000, handel.GetLagerbestand(Dragonrock, Holz));
+            Assert.Equal(100_000 - 50 * preis, spieler.GetTaler());
+        }
+
+        [Fact]
+        public void Kauf_bei_vollem_Lager_kostet_nichts_und_liefert_nichts()
+        {
+            StarteHolzhandel(menschen: 1, stadtbestand: 500);
+            var handel = new HandelsManager();
+            var spieler = SW.Dynamisch.GetAktHum();
+            spieler.SetTaler(100_000);
+            spieler.SetStadtRohstoffAnzahl(Dragonrock, Holz, 1000);
+
+            Assert.Equal(0, handel.KaufeRohstoff(Dragonrock, Holz, 200, out string fehler));
+
+            Assert.NotEmpty(fehler);
+            Assert.Equal(1000, handel.GetLagerbestand(Dragonrock, Holz));
+            Assert.Equal(100_000, spieler.GetTaler());
+        }
+
+        /// <summary>
+        /// Ein leicht überfülltes Lager (die Toleranz lässt bis zu vier Einheiten zu) muss sich leeren
+        /// lassen. Vorher galt auch die Entnahme als "kein Platz": Der Erlös kam, die Ware blieb.
+        /// </summary>
+        [Fact]
+        public void Verkauf_aus_ueberfuelltem_Lager_mindert_den_Bestand()
+        {
+            StarteHolzhandel(menschen: 1);
+            var handel = new HandelsManager();
+            var spieler = SW.Dynamisch.GetAktHum();
+            Assert.Equal(1004, spieler.SetStadtRohstoffAnzahl(Dragonrock, Holz, 1004));
+
+            Assert.True(handel.VerkaufeRohstoff(Dragonrock, Holz, 1) > 0);
+
+            Assert.Equal(1003, handel.GetLagerbestand(Dragonrock, Holz));
+        }
+
         private static void StarteHolzhandel(int menschen, int stadtbestand = 10)
         {
             TestSpielwelt.Starte(menschen: menschen, seed: 44);
