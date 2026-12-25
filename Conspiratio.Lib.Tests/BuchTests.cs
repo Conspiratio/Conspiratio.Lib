@@ -1,3 +1,4 @@
+using System;
 using System.Reflection;
 
 using Conspiratio.Lib.Allgemein;
@@ -65,6 +66,37 @@ namespace Conspiratio.Lib.Tests
             Assert.Equal(164, ergebnis.ProduzierteWaren[HolzId]);
             Assert.Equal(24, ergebnis.ProduktionsQualitaetProzent[HolzId]);
             Assert.Equal(164, SW.Dynamisch.GetAktHum().GetStadtRohstoffAnzahl(DragonrockId, HolzId));
+        }
+
+        /// <summary>
+        /// Gemeldet aus einem Testspiel: Bei 5.034 geschorener Wolle nannte das Buch einen Verlust von
+        /// 20.724 - das volle Altlager von 15.690 war mitgezählt. Verloren gehen kann nur, was in
+        /// diesem Jahr hergestellt wurde.
+        /// </summary>
+        [Theory]
+        [InlineData(1000, 1000)]  // Lager voll: die ganze Produktion geht verloren
+        [InlineData(950, 1000)]   // Platz für einen Teil
+        [InlineData(953, 1000)]   // ... auch wenn der letzte Quadratmeter nur angebrochen ist
+        [InlineData(500, 500)]    // Platz für alles (Endbestand kommt aus der Produktion)
+        public void VerlustIstNurDerTeilDerProduktionOhnePlatz(int altbestand, int erwarteterMindestbestand)
+        {
+            TestSpielwelt.Starte(seed: 1);
+            RichteHolzproduktionEin(slot: 0, arbeiter: 7);
+            var spieler = SW.Dynamisch.GetAktHum();
+            spieler.GetSpielerHatInStadtXWerkstaettenY(1, DragonrockId).SetSkillX(1, 100);  // 100 m² = 1.000 Holz
+            spieler.SetStadtRohstoffAnzahl(DragonrockId, HolzId, altbestand);
+
+            var ergebnis = new BuchManager().ErstelleJahresbuchFuerAktivenSpieler();
+
+            int produziert = ergebnis.ProduzierteWaren[HolzId];
+            int bestand = spieler.GetStadtRohstoffAnzahl(DragonrockId, HolzId);
+            int erwarteterBestand = Math.Min(altbestand + produziert, 1000);
+
+            Assert.True(produziert > 50);
+            Assert.True(bestand >= erwarteterMindestbestand);
+            Assert.Equal(erwarteterBestand, bestand);
+            Assert.Equal(altbestand + produziert - erwarteterBestand, ergebnis.VerloreneWaren[HolzId]);
+            Assert.Equal(altbestand + produziert > 1000, ergebnis.EtwasVerloren);
         }
 
         private static void RichteHolzproduktionEin(int slot, int arbeiter)

@@ -1,5 +1,15 @@
 ﻿# Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Fehlerbehebung Lagerbuchung (4.14.2): `HumSpieler.SetStadtRohstoffAnzahl` liefert jetzt immer den neuen Bestand. Bisher kam je nach Zweig der Bestand, nur der Zuwachs oder 0 zurück, während die Aufrufer durchgehend mit dem Bestand rechneten. Bei knappem Lager hatte das drei Folgen: Das Jahresbuch meldete das Altlager als verloren mit (bei 5.034 geschorener Wolle ein Verlust von 20.724), ein Teilkauf landete im Lager, ohne bezahlt zu werden, und aus einem leicht überfüllten Lager ließ sich verkaufen, ohne dass der Bestand sank. Die tatsächlich eingelagerte Menge stimmte im Jahresbuch auch bisher.
+- 17 und 4 (4.14.2): Zwei Asse auf der ersten Hand sind jetzt ein „Feuer“ und gewinnen sofort den einfachen Einsatz, beim Spieler wie beim Gegner (`KartenspielStart.IstFeuer`, `Kartenspiel.FeuerAuswerten`). Bisher zählten sie als 22 Punkte, und das Spiel bot trotzdem eine weitere Karte an – die überkaufte zwangsläufig. Ein Ass zählt weiterhin immer 11; „1 oder 11“ ist die Regel des Black Jack.
+
+**[EN]**
+- Fixed storage booking (4.14.2): `HumSpieler.SetStadtRohstoffAnzahl` now always returns the new stock. Depending on the branch it used to return the stock, only the increase, or 0, while its callers consistently expected the stock. With scarce storage this had three effects: the yearly book counted the existing stock as lost (20,724 lost for 5,034 wool shorn), a partial purchase was stored without being paid for, and goods could be sold from a slightly overfull storage without reducing the stock. The amount actually stored by the yearly book was correct before, too.
+- Twenty-one (4.14.2): two aces in the first hand (“Feuer”) now win the single stake at once, for the player as well as the opponent (`KartenspielStart.IstFeuer`, `Kartenspiel.FeuerAuswerten`). They used to count as 22 points, and the game still offered another card – which inevitably went bust. An ace still always counts 11; “1 or 11” is the Black Jack rule.
+
 ## 4.14.1
 
 _24.12.2026_
