@@ -178,6 +178,10 @@ namespace Conspiratio.Lib.Allgemein
                         kind.Geburtsjahr = SW.Dynamisch.GetAktuellesJahr() - kind.GetAlter();
                 }
             }
+
+            // Bis 4.14.1 rückte niemand nach, wenn ein KI-Bewerber ausschied: Solche Spielstände enthalten
+            // Wahlen ohne Bewerber, an denen der Wahldialog hängen blieb.
+            SW.Dynamisch.FehlendeWahlbewerberNachruecken();
         }
     }
 

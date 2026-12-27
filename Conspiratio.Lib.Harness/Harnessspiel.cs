@@ -1056,11 +1056,8 @@ namespace Conspiratio.Lib.Harness
 
                 var ansicht = aemter.ErstelleWahlAnsicht(wahlId);
 
-                // Eine Wahl ohne Bewerber laesst sich nicht auszaehlen: WerteWahlAus zaehlt die
-                // Stimmen direkt in das Kandidaten-Slotarray, jeder Index zeigt dann auf einen
-                // leeren Platz, und GetSpWithID(0) ist null. Solche Wahlen entstehen, wenn der
-                // Spieler nur Waehler ist und sich niemand beworben hat; FuelleRestlicheAemter
-                // raeumt sie danach ab.
+                // Nur eine Absicherung: Ohne Bewerber gibt es nichts auszuzaehlen. Seit 4.14.2 rueckt
+                // fuer eine ausgeschiedene KI eine andere nach, leer sollte die Liste also nie sein.
                 if (ansicht.Kandidaten.Count == 0)
                     continue;
 

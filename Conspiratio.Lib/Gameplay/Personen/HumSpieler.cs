@@ -434,34 +434,42 @@ namespace Conspiratio.Lib.Gameplay.Personen
             return _hatInStadtXMengeYRohstoffe[stadtID, rohID];
         }
 
+        /// <summary>So viele Einheiten passen über das Fassungsvermögen hinaus immer noch ins Lager.</summary>
+        private const int LagerToleranz = 4;
+
+        /// <summary>
+        /// Setzt den Lagerbestand einer Ware. Ein Zuwachs wird auf den vorhandenen Lagerraum begrenzt,
+        /// eine Entnahme ist immer möglich - auch aus einem Lager, das bereits überfüllt ist.
+        /// </summary>
+        /// <returns>
+        /// Immer der neue Bestand. Früher kam je nach Zweig der Bestand, nur der Zuwachs oder 0 zurück;
+        /// die Aufrufer rechneten aber durchgehend mit dem Bestand. Bei knappem Lager zählte das
+        /// Jahresbuch deshalb das Altlager als verloren, und ein Teilkauf blieb unbezahlt.
+        /// </returns>
         public int SetStadtRohstoffAnzahl(int stadtID, int rohID, int anzahl)
         {
-            int belegterLagerplatz = SW.Dynamisch.GetRohstoffwithID(rohID).ErmittleBenoetigtenLagerplatz(_hatInStadtXMengeYRohstoffe[stadtID, rohID]);
-            int verfuegbarerLagerplatz = ErmittleLagerplatzInStadt(stadtID, rohID);
-            int benoetigterLagerplatz = SW.Dynamisch.GetRohstoffwithID(rohID).ErmittleBenoetigtenLagerplatz(anzahl);
-            int anzahlMoeglich;
+            int bestand = _hatInStadtXMengeYRohstoffe[stadtID, rohID];
 
-            if (benoetigterLagerplatz > verfuegbarerLagerplatz)  // Kein ausreichender Lagerplatz?
+            if (anzahl < 0)
+                return bestand;
+
+            if (anzahl > bestand)
             {
-                if ((verfuegbarerLagerplatz - belegterLagerplatz) > 0)  // ist für eine Teilmenge Platz?
+                var rohstoff = SW.Dynamisch.GetRohstoffwithID(rohID);
+                int lagerplatz = ErmittleLagerplatzInStadt(stadtID, rohID);
+
+                if (rohstoff.ErmittleBenoetigtenLagerplatz(anzahl) > lagerplatz)
                 {
-                    anzahlMoeglich = (verfuegbarerLagerplatz - belegterLagerplatz) * SW.Dynamisch.GetRohstoffwithID(rohID).GetLagermengeProQMeter();
+                    int fassungsvermoegen = lagerplatz * rohstoff.GetLagermengeProQMeter();
 
-                    if ((anzahl - anzahlMoeglich) <= 4)   // Toleranz von bis zu 4 Einheiten, diese passen immer
-                        anzahlMoeglich = anzahl;
-
-                    anzahl = GetStadtRohstoffAnzahl(stadtID, rohID) + anzahlMoeglich;
+                    if (lagerplatz == 0 || anzahl - fassungsvermoegen > LagerToleranz)
+                        anzahl = Math.Max(bestand, fassungsvermoegen);
                 }
-                else
-                    anzahlMoeglich = 0;  // Lager voll
             }
-            else
-                anzahlMoeglich = anzahl;  // ausreichend Platz vorhanden
 
-            if ((anzahlMoeglich > 0) || (anzahl == 0))
-                _hatInStadtXMengeYRohstoffe[stadtID, rohID] = anzahl;
+            _hatInStadtXMengeYRohstoffe[stadtID, rohID] = anzahl;
 
-            return anzahlMoeglich;
+            return anzahl;
         }
 
         public int VeraenderStadtRohstoffAnzahl(int stadtID, int rohID, int anzahl)

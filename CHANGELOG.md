@@ -1,5 +1,21 @@
 ﻿# Changelog Conspiratio.Lib
 
+## [Unreleased]
+
+**[DE]**
+- Fehlerbehebung Lagerbuchung (4.14.2): `HumSpieler.SetStadtRohstoffAnzahl` liefert jetzt immer den neuen Bestand. Bisher kam je nach Zweig der Bestand, nur der Zuwachs oder 0 zurück, während die Aufrufer durchgehend mit dem Bestand rechneten. Bei knappem Lager hatte das drei Folgen: Das Jahresbuch meldete das Altlager als verloren mit (bei 5.034 geschorener Wolle ein Verlust von 20.724), ein Teilkauf landete im Lager, ohne bezahlt zu werden, und aus einem leicht überfüllten Lager ließ sich verkaufen, ohne dass der Bestand sank. Die tatsächlich eingelagerte Menge stimmte im Jahresbuch auch bisher.
+- 17 und 4 (4.14.2): Zwei Asse auf der ersten Hand sind jetzt ein „Feuer“ und gewinnen sofort den einfachen Einsatz, beim Spieler wie beim Gegner (`KartenspielStart.IstFeuer`, `Kartenspiel.FeuerAuswerten`). Bisher zählten sie als 22 Punkte, und das Spiel bot trotzdem eine weitere Karte an – die überkaufte zwangsläufig. Ein Ass zählt weiterhin immer 11; „1 oder 11“ ist die Regel des Black Jack.
+- Wahlen ohne Bewerber (4.14.2): Gewinnt ein KI-Spieler ein Amt, scheidet er aus allen anderen Wahlen aus, und dort rückte bisher niemand nach. Verlor eine Wahl so beide KI-Bewerber, blieb das Amt für immer unbesetzt, und ein wahlberechtigter Spieler saß jedes Jahr wieder vor einer leeren Liste. Jetzt rückt ein anderer KI-Spieler nach. Bestehende Spielstände werden beim Laden repariert (`FehlendeWahlbewerberNachruecken`).
+- Losentscheidungen (4.14.2): Das Los selbst war und ist fair, der Spieler gewinnt gegen zwei Mitbewerber jedes dritte Mal. Durch den Fehler oben fehlten aber gelegentlich Mitbewerber; war der Spieler der einzige, gewann er zwangsläufig.
+- Die Suche nach KI-Bewerbern endet jetzt auch dann, wenn schon alle KI-Spieler für eine Wahl gemeldet sind. Bisher lief sie in diesem Fall endlos (4.14.2).
+
+**[EN]**
+- Fixed storage booking (4.14.2): `HumSpieler.SetStadtRohstoffAnzahl` now always returns the new stock. Depending on the branch it used to return the stock, only the increase, or 0, while its callers consistently expected the stock. With scarce storage this had three effects: the yearly book counted the existing stock as lost (20,724 lost for 5,034 wool shorn), a partial purchase was stored without being paid for, and goods could be sold from a slightly overfull storage without reducing the stock. The amount actually stored by the yearly book was correct before, too.
+- Twenty-one (4.14.2): two aces in the first hand (“Feuer”) now win the single stake at once, for the player as well as the opponent (`KartenspielStart.IstFeuer`, `Kartenspiel.FeuerAuswerten`). They used to count as 22 points, and the game still offered another card – which inevitably went bust. An ace still always counts 11; “1 or 11” is the Black Jack rule.
+- Elections without candidates (4.14.2): an AI player who wins an office withdraws from all other elections, and nobody used to take the vacant place. An election that lost both AI candidates this way left its office vacant forever, and a player entitled to vote faced the same empty list every year. Another AI player now steps in. Existing savegames are repaired on loading (`FehlendeWahlbewerberNachruecken`).
+- Drawing lots (4.14.2): the draw itself was and is fair; against two rivals the player wins one time in three. Because of the bug above, however, rivals were occasionally missing, and a player who was the only candidate inevitably won.
+- The search for AI candidates now ends even if every AI player is already standing in an election. It used to run forever in that case (4.14.2).
+
 ## 4.14.1
 
 _24.12.2026_

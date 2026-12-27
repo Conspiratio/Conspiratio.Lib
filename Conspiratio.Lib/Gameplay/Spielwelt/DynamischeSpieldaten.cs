@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 using Conspiratio.Lib.Allgemein;
@@ -710,21 +711,45 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
         /// Entfernt einen Spieler als Kandidat aus allen laufenden Wahlen und setzt seine Wahlteilnahme zurück.
         /// Wird gebraucht, weil sich Spieler für mehrere Ämter gleichzeitig bewerben können: beim Gewinn eines
         /// Amts, beim Ausscheiden aus dem Spiel oder bei einer Kerkerstrafe verfallen alle offenen Bewerbungen.
+        ///
+        /// Scheidet eine KI aus, rückt in jeder dieser Wahlen eine andere nach. Eine KI kann in mehreren
+        /// Wahlen stehen, weil <see cref="KIsVonWahlenAbmelden"/> auch jene freigibt, deren Wahl noch offen
+        /// ist. Ohne Nachrücker blieben Wahlen ohne jeden Bewerber zurück, die nie mehr abgeräumt wurden.
         /// </summary>
         public void SpielerAusAllenWahlenEntfernen(int spielerId)
         {
             for (int i = 1; i < SW.Statisch.GetMaxAnzahlWahlen(); i++)
             {
                 int[] kandidaten = GetWahlX(i).GetKandidaten();
+                bool ausgeschieden = false;
 
                 for (int u = 0; u < kandidaten.Length; u++)
                 {
                     if (kandidaten[u] == spielerId)
+                    {
                         GetWahlX(i).SetKandidatenXAufY(u, 0);
+                        ausgeschieden = true;
+                    }
                 }
+
+                if (ausgeschieden && spielerId >= SW.Statisch.GetMinKIID())
+                    KiBewerberAuffuellen(kandidaten, GetWahlX(i).AmtID, spielerId);
             }
 
             GetSpWithID(spielerId).SetWahlTeilnahme(0);
+        }
+
+        /// <summary>
+        /// Füllt jede offene Wahl wieder auf zwei KI-Bewerber auf. Gebraucht nach dem Laden: Ältere
+        /// Spielstände enthalten Wahlen, aus denen die Bewerber verschwunden sind.
+        /// </summary>
+        internal void FehlendeWahlbewerberNachruecken()
+        {
+            for (int i = 1; i < SW.Statisch.GetMaxAnzahlWahlen(); i++)
+            {
+                if (GetWahlX(i).IstDieWahlVoll())
+                    KiBewerberAuffuellen(GetWahlX(i).GetKandidaten(), GetWahlX(i).AmtID);
+            }
         }
 
         public void AmtAufStufeXGebietYidZanWvergeben(int x, int y, int z, int w)
@@ -960,118 +985,65 @@ namespace Conspiratio.Lib.Gameplay.Spielwelt
 
             //KI Kandidaten für das Amt werden ermittelt
             int[] kandx = new int[SW.Statisch.GetMaxWahlKandidaten()];
+            KiBewerberAuffuellen(kandx, AmtID);
+
+            SetWahlX(wahlid, AmtID, RegID, StufID, w1, w2, w3, kandx, false);
+        }
+
+        /// <summary>
+        /// Besetzt freie Plätze mit KI-Spielern, bis zwei von ihnen kandidieren. Je länger die Suche
+        /// dauert, desto weniger verlangt sie: erst den Stufenabstand, dann nur noch ein niedrigeres Amt,
+        /// zuletzt nichts mehr – so kommen die zwei Bewerber garantiert zusammen.
+        /// </summary>
+        /// <param name="kandidaten">Die Kandidatenliste der Wahl; belegte Plätze bleiben unverändert</param>
+        /// <param name="amtID">Das zu besetzende Amt</param>
+        /// <param name="ausgeschiedenerID">Wer gerade ausgeschieden ist und deshalb nicht nachrücken darf</param>
+        private void KiBewerberAuffuellen(int[] kandidaten, int amtID, int ausgeschiedenerID = 0)
+        {
+            int fehlend = SW.Statisch.GetKITeilnehmerProWahl() - kandidaten.Count(k => k >= SW.Statisch.GetMinKIID());
+
+            if (fehlend <= 0)
+                return;
 
             int startki = SW.Statisch.Rnd.Next(SW.Statisch.GetMinKIID(), SW.Statisch.GetMaxKIID());
-            bool go = true;
-
             int gocounter = 0;
 
-            while (go)
+            while (fehlend > 0)
             {
                 gocounter++;
 
-                //Die KI soll an keiner anderen Wahl teilnehmen
-                while (GetKIwithID(startki).GetNimmtAnWahlTeil() == true)
-                {
+                // Die KI soll an keiner anderen Wahl teilnehmen. Sind alle schon gemeldet, entfällt das,
+                // sonst endete die Suche nie.
+                bool unbeteiligteVorhanden = GibtEsUnbeteiligteKI();
+
+                while (unbeteiligteVorhanden && GetKIwithID(startki).GetNimmtAnWahlTeil())
                     startki = SW.Statisch.Rnd.Next(SW.Statisch.GetMinKIID(), SW.Statisch.GetMaxKIID());
+
+                bool geeignet = gocounter >= 200
+                    || (gocounter < 100 && CheckBewerbAmtStufenDifferenz(GetKIwithID(startki).GetAmtID(), amtID))
+                    || (gocounter >= 100 && CheckBewerbAmtGelockert(GetKIwithID(startki).GetAmtID(), amtID));
+
+                if (geeignet && startki != ausgeschiedenerID && !kandidaten.Contains(startki))
+                {
+                    kandidaten[Array.IndexOf(kandidaten, 0)] = startki;
+                    GetKIwithID(startki).SetNimmtAnWahlTeil(true);
+                    fehlend--;
                 }
 
-                //Wenn die KI durch ihr Amt an der Wahl teilnehmen darf
-                if (gocounter < 100)
-                {
-                    if (CheckBewerbAmtStufenDifferenz(GetKIwithID(startki).GetAmtID(), AmtID))
-                    {
-                        if (kandx[0] == 0)
-                        {
-                            kandx[0] = startki;
-                            GetKIwithID(startki).SetNimmtAnWahlTeil(true);
-                        }
-                        else if (kandx[1] == 0)
-                        {
-                            if (startki != kandx[0])
-                            {
-                                kandx[1] = startki;
-                                GetKIwithID(startki).SetNimmtAnWahlTeil(true);
-                            }
-                        }
-
-                        if (kandx[1] != 0)
-                        {
-                            go = false;
-                            break;
-                        }
-                    }
-
-                    if (go == false)
-                    {
-                        break;
-                    }
-
+                if (fehlend > 0)
                     startki = SW.Statisch.Rnd.Next(SW.Statisch.GetMinKIID(), SW.Statisch.GetMaxKIID());
-                }
-                // Gelockerte Prüfung, falls sich unter der strengen Regel nicht genügend Kandidaten finden.
-                else if (gocounter < 200)
-                {
-                    if (CheckBewerbAmtGelockert(GetKIwithID(startki).GetAmtID(), AmtID))
-                    {
-                        if (kandx[0] == 0)
-                        {
-                            kandx[0] = startki;
-                            GetKIwithID(startki).SetNimmtAnWahlTeil(true);
-                        }
-                        else if (kandx[1] == 0)
-                        {
-                            if (startki != kandx[0])
-                            {
-                                kandx[1] = startki;
-                                GetKIwithID(startki).SetNimmtAnWahlTeil(true);
-                            }
-                        }
-
-                        if (kandx[1] != 0)
-                        {
-                            go = false;
-                            break;
-                        }
-                    }
-
-                    if (go == false)
-                    {
-                        break;
-                    }
-
-                    startki = SW.Statisch.Rnd.Next(SW.Statisch.GetMinKIID(), SW.Statisch.GetMaxKIID());
-                }
-                // Als letzte Reserve die Voraussetzungen ignorieren, damit die Wahl garantiert zwei Kandidaten hat.
-                else
-                {
-                    if (kandx[0] == 0)
-                    {
-                        kandx[0] = startki;
-                        GetKIwithID(startki).SetNimmtAnWahlTeil(true);
-                    }
-                    else if (kandx[1] == 0)
-                    {
-                        if (startki != kandx[0])
-                        {
-                            kandx[1] = startki;
-                            GetKIwithID(startki).SetNimmtAnWahlTeil(true);
-                        }
-                    }
-
-                    if (kandx[1] != 0)
-                    {
-                        go = false;
-                    }
-                }
-
-                if (go == false)
-                {
-                    break;
-                }
-
-                SetWahlX(wahlid, AmtID, RegID, StufID, w1, w2, w3, kandx, false);
             }
+        }
+
+        private bool GibtEsUnbeteiligteKI()
+        {
+            for (int id = SW.Statisch.GetMinKIID(); id < SW.Statisch.GetMaxKIID(); id++)
+            {
+                if (!GetKIwithID(id).GetNimmtAnWahlTeil())
+                    return true;
+            }
+
+            return false;
         }
 
         private void GesetzeAktualisieren()
