@@ -144,7 +144,7 @@ namespace Conspiratio.Lib.Tests
         /// so lange weiter, bis sie eine unbeteiligte KI traf – also endlos.
         /// </summary>
         [Fact]
-        public void Die_Bewerbersuche_endet_auch_wenn_alle_KIs_schon_gemeldet_sind()
+        public async Task Die_Bewerbersuche_endet_auch_wenn_alle_KIs_schon_gemeldet_sind()
         {
             TestSpielwelt.Starte(seed: 1);
             int inhaber = TestSpielwelt.SetzeKiGegner(0, AmtRichter);
@@ -152,8 +152,9 @@ namespace Conspiratio.Lib.Tests
             for (int id = SW.Statisch.GetMinKIID(); id < SW.Statisch.GetMaxKIID(); id++)
                 SW.Dynamisch.GetKIwithID(id).SetNimmtAnWahlTeil(true);
 
-            Assert.True(Task.Run(() => SW.Dynamisch.AmtVonXfreigeben(inhaber)).Wait(TimeSpan.FromSeconds(10)),
-                        "Die Bewerbersuche endet nicht");
+            // Endet die Suche nicht, schlägt der Test nach dem Zeitlimit mit einer TimeoutException fehl.
+            await Task.Run(() => SW.Dynamisch.AmtVonXfreigeben(inhaber)).WaitAsync(TimeSpan.FromSeconds(10));
+
             Assert.Equal(2, KiBewerber(OffeneWahlen().Single()).Distinct().Count());
         }
 
