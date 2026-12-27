@@ -158,10 +158,12 @@ namespace Conspiratio.Lib.Allgemein
             var mitbewerberNamen = new List<string>();
             int[] kandidaten = SW.Dynamisch.GetWahlX(wahlId).GetKandidaten();
 
-            for (int i = 0; i < SW.Statisch.GetKITeilnehmerProWahl(); i++)
+            // Genannt werden die KI-Bewerber, gleich auf welchem Platz: Meist sind es die ersten beiden, in
+            // Spielständen mit früher ausgeschiedenen Bewerbern steht dort aber auch einmal ein Mensch.
+            foreach (int kandidat in kandidaten)
             {
-                if (kandidaten[i] != 0)
-                    mitbewerberNamen.Add(SW.Dynamisch.GetSpWithID(kandidaten[i]).GetKompletterName());
+                if (kandidat >= SW.Statisch.GetMinKIID())
+                    mitbewerberNamen.Add(SW.Dynamisch.GetSpWithID(kandidat).GetKompletterName());
             }
 
             return new WahlDetails(waehlerNamen, mitbewerberNamen, istLoswahl);
@@ -323,7 +325,7 @@ namespace Conspiratio.Lib.Allgemein
 
             int kandAnzahl = belegtePlaetze.Count;
 
-            // Ohne Bewerber gibt es nichts zu vergeben. FuelleRestlicheAemter räumt die Wahl danach ab.
+            // Ohne Bewerber gibt es nichts zu vergeben.
             if (kandAnzahl == 0)
                 return new WahlErgebnis(0, "", SW.Statisch.GetAmtwithID(wahl.AmtID).GetAmtsname(true),
                                         SW.Dynamisch.GetGebietwithID(wahl.GebietID, wahl.Stufe).GetGebietsName(),
@@ -424,13 +426,14 @@ namespace Conspiratio.Lib.Allgemein
                 // führte in VergebeAmt zu einer NullReferenceException, die den ganzen Jahreswechsel abbrach.
                 var bewerber = new List<int>();
 
-                for (int k = 0; k < SW.Statisch.GetKITeilnehmerProWahl(); k++)
+                foreach (int kandidat in wahl.GetKandidaten())
                 {
-                    if (wahl.GetKandidaten()[k] != 0)
-                        bewerber.Add(wahl.GetKandidaten()[k]);
+                    if (kandidat >= SW.Statisch.GetMinKIID())
+                        bewerber.Add(kandidat);
                 }
 
                 // Ohne Bewerber bleibt das Amt unbesetzt und die Wahl steht im nächsten Jahr erneut an.
+                // Das ist nur noch eine Absicherung: Scheidet eine KI aus, rückt eine andere nach.
                 if (bewerber.Count == 0)
                     continue;
 

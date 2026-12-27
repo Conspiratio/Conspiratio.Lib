@@ -97,8 +97,7 @@ namespace Conspiratio.Lib.Tests
         }
 
         /// <summary>
-        /// Eine Wahl ohne Bewerber darf nicht abstuerzen. Sie vergibt nichts; FuelleRestlicheAemter
-        /// raeumt sie danach ab.
+        /// Eine Wahl ohne Bewerber darf nicht abstuerzen. Sie vergibt nichts.
         /// </summary>
         [Fact]
         public void Ohne_Bewerber_wird_nichts_vergeben()
